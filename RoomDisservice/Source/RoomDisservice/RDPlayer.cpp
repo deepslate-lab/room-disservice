@@ -6,6 +6,7 @@
 #include "RDHotel.h"
 #include "RDProp.h"
 #include "RDRoom.h"
+#include "RDVoice.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -40,8 +41,9 @@ namespace
 		FLinearColor(0.65f, 0.04f, 0.05f), FLinearColor(0.04f, 0.20f, 0.65f), FLinearColor(0.75f, 0.45f, 0.02f), FLinearColor(0.05f, 0.40f, 0.10f),
 		FLinearColor(0.35f, 0.06f, 0.50f), FLinearColor(0.80f, 0.18f, 0.35f), FLinearColor(0.03f, 0.45f, 0.50f), FLinearColor(0.05f, 0.05f, 0.06f),
 		FLinearColor(0.90f, 0.20f, 0.01f), FLinearColor(0.80f, 0.80f, 0.78f), FLinearColor(0.20f, 0.52f, 0.90f), FLinearColor(0.52f, 0.36f, 0.80f),
+		FLinearColor(1.30f, 0.80f, 0.08f), FLinearColor(0.35f, 1.30f, 0.05f), FLinearColor(1.30f, 0.10f, 0.75f), FLinearColor(0.40f, 1.10f, 1.30f),
 	};
-	const TCHAR* const StaffNames[] = { TEXT("Red"), TEXT("Blue"), TEXT("Yellow"), TEXT("Green"), TEXT("Purple"), TEXT("Pink"), TEXT("Teal"), TEXT("Black"), TEXT("Orange"), TEXT("White"), TEXT("Sky blue"), TEXT("Lilac") };
+	const TCHAR* const StaffNames[] = { TEXT("Red"), TEXT("Blue"), TEXT("Yellow"), TEXT("Green"), TEXT("Purple"), TEXT("Pink"), TEXT("Teal"), TEXT("Black"), TEXT("Orange"), TEXT("White"), TEXT("Sky blue"), TEXT("Lilac"), TEXT("Solid gold"), TEXT("Toxic slime"), TEXT("Neon pink"), TEXT("Ectoplasm") };
 	const FLinearColor HairColours[] = { FLinearColor(0.09f, 0.035f, 0.012f), FLinearColor(0.012f, 0.010f, 0.012f), FLinearColor(0.72f, 0.46f, 0.12f), FLinearColor(0.50f, 0.11f, 0.02f), FLinearColor(0.85f, 0.16f, 0.42f), FLinearColor(0.40f, 0.40f, 0.42f) };
 	const FLinearColor SkinColours[] = { FLinearColor(0.86f, 0.58f, 0.42f), FLinearColor(0.75f, 0.45f, 0.28f), FLinearColor(0.48f, 0.24f, 0.12f), FLinearColor(0.24f, 0.10f, 0.045f), FLinearColor(0.11f, 0.045f, 0.02f) };
 	// Where things are in the list of body parts.
@@ -49,9 +51,9 @@ namespace
 	constexpr int32 HeadIndex = 2;
 	constexpr int32 HatIndex = 9;
 	constexpr int32 BandIndex = 10;
-	const ERDDeed SecretJobs[] = { ERDDeed::BrokeLight, ERDDeed::CutPower, ERDDeed::ThrewColleague, ERDDeed::PaintedColleague, ERDDeed::PaintedRoom, ERDDeed::LoosenedPipe, ERDDeed::LoosenedPipe, ERDDeed::LoosenedBoiler, ERDDeed::FlippedSwitch };
+	const ERDDeed SecretJobs[] = { ERDDeed::BrokeLight, ERDDeed::CutPower, ERDDeed::ThrewColleague, ERDDeed::PaintedColleague, ERDDeed::PaintedRoom, ERDDeed::LoosenedPipe, ERDDeed::LoosenedPipe, ERDDeed::LoosenedBoiler, ERDDeed::FlippedSwitch, ERDDeed::LoosenedPlank, ERDDeed::LoosenedPlank, ERDDeed::OrderedRubbish, ERDDeed::UnpluggedCamera };
 	constexpr float PossessionTime = 110.0f;
-	constexpr float DeathTime = 30.0f;
+	constexpr float DeathTime = 75.0f;
 	constexpr int32 LeftPupilIndex = 5;
 	constexpr int32 RightPupilIndex = 6;
 }
@@ -122,6 +124,7 @@ ARDPlayer::ARDPlayer()
 		Hair.Add(Part(*FString::Printf(TEXT("Hair%d"), i), Sphere.Object, Body, FVector(-5, 0, 42), FVector(0.66), Black));
 	}
 	HatTop = Part(TEXT("HatTop"), Sphere.Object, Body, FVector(0, 0, 90), FVector(0.5), White);
+	HatCone = Part(TEXT("HatCone"), Cone.Object, Body, FVector(0, 0, 90), FVector(0.5), White);
 	Skirt = Part(TEXT("Skirt"), Cone.Object, Body, FVector(0, 0, -52), FVector(0.98, 0.98, 0.62), White);
 	LegParts.Add(Part(TEXT("LeftLeg"), Cylinder.Object, Body, FVector(0, -13, -73), FVector(0.19, 0.19, 0.30), Black));
 	LegParts.Add(Part(TEXT("RightLeg"), Cylinder.Object, Body, FVector(0, 13, -73), FVector(0.19, 0.19, 0.30), Black));
@@ -159,6 +162,7 @@ ARDPlayer::ARDPlayer()
 	Torch->SetCastShadows(false);
 	Torch->SetVisibility(false);
 
+	Voice = CreateDefaultSubobject<URDVoice>(TEXT("Voice"));
 	Grab = CreateDefaultSubobject<URDGrabbable>(TEXT("Grab"));
 	Grab->Heft = 0.6f;
 	Grab->Radius = 34.0f;
@@ -207,6 +211,9 @@ void ARDPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	DOREPLIFETIME(ARDPlayer, Look);
 	DOREPLIFETIME(ARDPlayer, Nick);
 	DOREPLIFETIME(ARDPlayer, bReady);
+	DOREPLIFETIME(ARDPlayer, VoteFor);
+	DOREPLIFETIME(ARDPlayer, Shifts);
+	DOREPLIFETIME(ARDPlayer, bCrown);
 	DOREPLIFETIME(ARDPlayer, Hoops);
 	DOREPLIFETIME_CONDITION(ARDPlayer, bPossessed, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ARDPlayer, SecretJob, COND_OwnerOnly);
@@ -249,11 +256,23 @@ void ARDPlayer::WearLook()
 	Put(Parts[HatIndex], Style == 0 || Style == 2 || Style == 3, Style == 3 ? FVector(0, 0, 92) : Style == 2 ? FVector(0, 0, 77) : FVector(0, 0, 74), Style == 3 ? FVector(0.42, 0.42, 0.46) : Style == 2 ? FVector(0.42, 0.42, 0.24) : FVector(0.40, 0.40, 0.20), Style == 3 ? Black : White);
 	Put(Parts[BandIndex], Style == 0 || Style == 3, FVector(0, 0, Style == 3 ? 70 : 66), Style == 3 ? FVector(0.70, 0.70, 0.03) : FVector(0.42, 0.42, 0.05), Style == 3 ? Black : Gold);
 	Put(HatTop, Style == 2 || Style >= 4, Style == 2 ? FVector(0, 0, 95) : Style == 4 ? FVector(-4, 9, 70) : FVector(4, 0, 74), Style == 2 ? FVector(0.58, 0.58, 0.36) : Style == 4 ? FVector(0.66, 0.70, 0.20) : FVector(0.12, 0.46, 0.20), White);
+	const FLinearColor Orange(0.95f, 0.18f, 0.01f);
+	const FLinearColor Tin(0.30f, 0.31f, 0.33f);
+	Put(HatCone, Style == 6, FVector(0, 0, 94), FVector(0.46, 0.46, 0.66), Orange);
+	switch (Style)
+	{
+	case 6: Put(HatTop, false, FVector::ZeroVector, FVector(0.1), White); Put(Parts[BandIndex], true, FVector(0, 0, 64), FVector(0.72, 0.72, 0.04), Orange); break;	// Traffic cone
+	case 7: Put(HatTop, true, FVector(0, 0, 66), FVector(0.62, 0.62, 0.34), White); Put(Parts[BandIndex], true, FVector(0, 0, 90), FVector(0.70, 0.09, 0.02), Orange); break;	// Propeller cap
+	case 8: Put(HatTop, false, FVector::ZeroVector, FVector(0.1), White); Put(Parts[HatIndex], true, FVector(0, 0, 74), FVector(0.62, 0.62, 0.28), Tin); Put(Parts[BandIndex], true, FVector(-52, 0, 78), FVector(0.52, 0.08, 0.04), Black); break;	// Saucepan
+	case 9: Put(HatTop, false, FVector::ZeroVector, FVector(0.1), White); Put(Parts[BandIndex], true, FVector(0, 0, 100), FVector(0.52, 0.52, 0.03), FLinearColor(3.0f, 2.2f, 0.6f)); break;	// Halo
+	case 10: Put(HatTop, true, FVector(0, 0, 80), FVector(0.40, 0.40, 0.30), FLinearColor(0.45f, 0.02f, 0.06f)); Put(Parts[HatIndex], true, FVector(0, 0, 74), FVector(0.50, 0.50, 0.17), FLinearColor(1.4f, 0.85f, 0.1f)); break;	// Crown
+	default: break;
+	}
 	if (Style == 0)
 	{
 		UniformParts.Add(HatIndex);
 	}
-	if (Style >= 4)
+	if (Style == 4 || Style == 5 || Style == 7)
 	{
 		UniformParts.Add(Parts.IndexOfByKey(HatTop));
 	}
@@ -328,6 +347,8 @@ void ARDPlayer::CreateInput()
 	UseAction = NewAction(TEXT("IA_Use"), EInputActionValueType::Boolean);
 	ScreamAction = NewAction(TEXT("IA_Scream"), EInputActionValueType::Boolean);
 	SmokeAction = NewAction(TEXT("IA_Smoke"), EInputActionValueType::Boolean);
+	TalkAction = NewAction(TEXT("IA_Talk"), EInputActionValueType::Boolean);
+	RadioAction = NewAction(TEXT("IA_Radio"), EInputActionValueType::Boolean);
 	ReadyAction = NewAction(TEXT("IA_Ready"), EInputActionValueType::Boolean);
 
 	InputContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Room"));
@@ -361,6 +382,10 @@ void ARDPlayer::CreateInput()
 	InputContext->MapKey(ScreamAction, EKeys::Q);
 	InputContext->MapKey(ScreamAction, EKeys::Gamepad_FaceButton_Top);
 	InputContext->MapKey(SmokeAction, EKeys::F);
+	InputContext->MapKey(TalkAction, EKeys::V);
+	InputContext->MapKey(TalkAction, EKeys::Gamepad_DPad_Left);
+	InputContext->MapKey(RadioAction, EKeys::G);
+	InputContext->MapKey(RadioAction, EKeys::Gamepad_DPad_Right);
 	InputContext->MapKey(SmokeAction, EKeys::Gamepad_DPad_Down);
 	InputContext->MapKey(ReadyAction, EKeys::R);
 	InputContext->MapKey(ReadyAction, EKeys::Gamepad_DPad_Up);
@@ -402,6 +427,10 @@ void ARDPlayer::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindAction(UseAction, ETriggerEvent::Started, this, &ARDPlayer::PressUse);
 	Enhanced->BindAction(ScreamAction, ETriggerEvent::Started, this, &ARDPlayer::PressScream);
 	Enhanced->BindAction(SmokeAction, ETriggerEvent::Started, this, &ARDPlayer::PressSmoke);
+	Enhanced->BindAction(TalkAction, ETriggerEvent::Started, this, &ARDPlayer::StartTalk);
+	Enhanced->BindAction(TalkAction, ETriggerEvent::Completed, this, &ARDPlayer::StopTalk);
+	Enhanced->BindAction(RadioAction, ETriggerEvent::Started, this, &ARDPlayer::StartRadio);
+	Enhanced->BindAction(RadioAction, ETriggerEvent::Completed, this, &ARDPlayer::StopRadio);
 	Enhanced->BindAction(ReadyAction, ETriggerEvent::Started, this, &ARDPlayer::PressReady);
 }
 
@@ -516,8 +545,12 @@ void ARDPlayer::ServerUse_Implementation(AActor* Target)
 	ARDProp* InHand = Carried ? Cast<ARDProp>(Carried->GetOwner()) : nullptr;
 	if (InHand && InHand->Kind == ERDPropKind::Bulb && Room && Room->IsLampBroken())
 	{
-		Room->FixLamp();
-		InHand->SendHome();
+		InHand->ScrewIn(Room, this);
+		return;
+	}
+	if (InHand && InHand->Kind == ERDPropKind::Groceries && Cast<ARDFixture>(Target) && Cast<ARDFixture>(Target)->Kind == ERDFixtureKind::Cooker && FVector::Dist(GetActorLocation(), Target->GetActorLocation()) < Reach + 250.0f)
+	{
+		ARDHotel::Get(this)->StoreFood(InHand, this);
 		return;
 	}
 	if (!IsValid(Target) || FVector::Dist(GetActorLocation(), Target->GetActorLocation()) > Reach + 250.0f)
@@ -565,6 +598,11 @@ bool ARDPlayer::IsSmoking() const
 {
 	return GetWorld()->GetTimeSeconds() - SmokeFrom < SmokeTime;
 }
+
+void ARDPlayer::StartTalk() { Voice->HoldTalk(true); }
+void ARDPlayer::StopTalk() { Voice->HoldTalk(false); }
+void ARDPlayer::StartRadio() { Voice->HoldRadio(true); }
+void ARDPlayer::StopRadio() { Voice->HoldRadio(false); }
 
 void ARDPlayer::PressSmoke()
 {
@@ -664,6 +702,72 @@ FLinearColor ARDPlayer::UniformColour(int32 Number)
 	return StaffColours[Number % UE_ARRAY_COUNT(StaffColours)];
 }
 
+int32 ARDPlayer::UniformNeeds(int32 Number)
+{
+	return Number == 12 ? 3 : Number == 13 ? 5 : Number == 14 ? 8 : Number == 15 ? 12 : 0;
+}
+
+int32 ARDPlayer::HatNeeds(int32 Hat)
+{
+	return Hat == 6 ? 2 : Hat == 7 ? 4 : Hat == 8 ? 6 : Hat == 9 ? 10 : Hat == 10 ? -1 : 0;
+}
+
+void ARDPlayer::SetCareer(int32 NewShifts, bool bNewCrown)
+{
+	Shifts = NewShifts;
+	bCrown = bNewCrown;
+}
+
+void ARDPlayer::FinishShift()
+{
+	++Shifts;
+	ForceNetUpdate();
+	ClientFinishShift();
+}
+
+void ARDPlayer::ClientFinishShift_Implementation()
+{
+	URDControls& Mine = URDControls::Me();
+	++Mine.Shifts;
+	Mine.Remember();
+	Unlocked.Reset();
+	int32 Next = 1000;
+	auto Look2 = [&](int32 Needs, const FString& Name)
+	{
+		if (Needs == Mine.Shifts)
+		{
+			Unlocked += (Unlocked.IsEmpty() ? TEXT("UNLOCKED: ") : TEXT(", ")) + Name;
+		}
+		else if (Needs > Mine.Shifts)
+		{
+			Next = FMath::Min(Next, Needs);
+		}
+	};
+	for (int32 i = 0; i < Uniforms; ++i) { Look2(UniformNeeds(i), UniformName(i) + TEXT(" uniform")); }
+	for (int32 i = 0; i < 11; ++i) { Look2(HatNeeds(i), LookText(2, i)); }
+	if (Unlocked.IsEmpty())
+	{
+		Unlocked = Next < 1000 ? FString::Printf(TEXT("Shift %d finished. %d more to unlock something new to wear."), Mine.Shifts, Next - Mine.Shifts) : FString::Printf(TEXT("Shift %d finished. You own the whole wardrobe."), Mine.Shifts);
+	}
+	else
+	{
+		Unlocked += TEXT(". Try it in the locker room.");
+	}
+}
+
+void ARDPlayer::WinCrown()
+{
+	bCrown = true;
+	ForceNetUpdate();
+	ClientWinCrown();
+}
+
+void ARDPlayer::ClientWinCrown_Implementation()
+{
+	URDControls::Me().bCrown = true;
+	URDControls::Me().Remember();
+}
+
 FString ARDPlayer::UniformName(int32 Number)
 {
 	static_assert(UE_ARRAY_COUNT(StaffColours) == Uniforms && UE_ARRAY_COUNT(StaffNames) == Uniforms);
@@ -684,6 +788,11 @@ ARDPlayer* ARDPlayer::WhoWears(const UObject* Near, int32 Number, const ARDPlaye
 
 FString ARDPlayer::LookText(int32 Slot, int32 Choice)
 {
+	static const TCHAR* const Special[] = { TEXT("a traffic cone"), TEXT("a propeller cap"), TEXT("a saucepan"), TEXT("a halo"), TEXT("the manager's crown") };
+	if (Slot == 2 && Choice >= 6)
+	{
+		return Special[FMath::Min(Choice - 6, 4)];
+	}
 	static const TCHAR* const Words[5][6] =
 	{
 		{ TEXT("no hair at all"), TEXT("short hair"), TEXT("long hair"), TEXT("a ponytail"), TEXT("a bun"), TEXT("curls") },
@@ -717,7 +826,11 @@ void ARDPlayer::Introduce(const FString& Wanted, uint8 Uniform, const FRDLook& O
 	}
 	Look = Outfit;
 	Look.Tidy();
-	if (Uniform < Uniforms && !WhoWears(this, Uniform, this))
+	if (!MayWearHat(Look.Hat))
+	{
+		Look.Hat = 0;
+	}
+	if (Uniform < Uniforms && Shifts >= UniformNeeds(Uniform) && !WhoWears(this, Uniform, this))
 	{
 		StaffNumber = Uniform;
 	}
@@ -727,7 +840,7 @@ void ARDPlayer::Introduce(const FString& Wanted, uint8 Uniform, const FRDLook& O
 
 bool ARDPlayer::PickUniform(uint8 Number)
 {
-	if (Number >= Uniforms || WhoWears(this, Number, this))
+	if (Number >= Uniforms || Shifts < UniformNeeds(Number) || WhoWears(this, Number, this))
 	{
 		return false;
 	}
@@ -741,7 +854,11 @@ bool ARDPlayer::PickUniform(uint8 Number)
 void ARDPlayer::ChangeLook(int32 Slot)
 {
 	uint8& Now = Look.Slot(Slot);
-	Now = static_cast<uint8>((Now + 1) % FRDLook::Choices(Slot));
+	do
+	{
+		Now = static_cast<uint8>((Now + 1) % FRDLook::Choices(Slot));
+	}
+	while (Slot == 2 && !MayWearHat(Now));
 	OnRep_StaffNumber();
 	ForceNetUpdate();
 	ClientKeep(StaffNumber, Look);
@@ -803,6 +920,9 @@ FString ARDPlayer::SecretJobText() const
 	case ERDDeed::PaintedColleague: return TEXT("hit a colleague with a paint bucket");
 	case ERDDeed::LoosenedPipe: return TEXT("loosen any pipe, then be somewhere else when it bursts");
 	case ERDDeed::LoosenedBoiler: return TEXT("loosen the boiler in the basement, then walk away");
+	case ERDDeed::LoosenedPlank: return TEXT("loosen a floor plank (look at the dark boards)");
+	case ERDDeed::OrderedRubbish: return TEXT("order 20 rubber ducks on the reception computer");
+	case ERDDeed::UnpluggedCamera: return TEXT("unplug a security camera");
 	case ERDDeed::FlippedSwitch: return TEXT("use the light switch or heating of a guest who is happy");
 	default: return TEXT("paint any bedroom wall a different colour");
 	}
@@ -814,11 +934,28 @@ float ARDPlayer::PossessionLeft() const
 	return Hotel ? FMath::Max(0.0f, PossessedUntil - static_cast<float>(Hotel->GetServerWorldTimeSeconds())) : 0.0f;
 }
 
+uint8 ARDPlayer::NextJob(uint8 Not) const
+{
+	const ARDHotel* Hotel = ARDHotel::Get(this);
+	for (;;)
+	{
+		const ERDDeed Job = SecretJobs[FMath::RandRange(0, UE_ARRAY_COUNT(SecretJobs) - 1)];
+		// Nothing that cannot be done tonight.
+		const bool bNoCameras = Job == ERDDeed::UnpluggedCamera && (!Hotel || Hotel->Level(ERDUpgrade::Cameras) == 0);
+		const bool bTooPoor = Job == ERDDeed::OrderedRubbish && (!Hotel || Hotel->GetMoney() < 60);
+		const bool bDark = Job == ERDDeed::CutPower && (!Hotel || !Hotel->HasPower());
+		if (static_cast<uint8>(Job) != Not && !bNoCameras && !bTooPoor && !bDark)
+		{
+			return static_cast<uint8>(Job);
+		}
+	}
+}
+
 void ARDPlayer::BecomePossessed(ARDGhost* Ghost)
 {
 	bPossessed = true;
 	Possessor = Ghost;
-	SecretJob = static_cast<uint8>(SecretJobs[FMath::RandRange(0, UE_ARRAY_COUNT(SecretJobs) - 1)]);
+	SecretJob = NextJob(255);
 	PossessedUntil = ARDHotel::Get(this)->GetServerWorldTimeSeconds() + PossessionTime;
 	NextClue = GetWorld()->GetTimeSeconds() + 5.0;
 	ForceNetUpdate();
@@ -837,11 +974,7 @@ bool ARDPlayer::TrySecretJob(ERDDeed What)
 	{
 		return false;
 	}
-	do
-	{
-		SecretJob = static_cast<uint8>(SecretJobs[FMath::RandRange(0, UE_ARRAY_COUNT(SecretJobs) - 1)]);
-	}
-	while (static_cast<ERDDeed>(SecretJob) == What);
+	SecretJob = NextJob(static_cast<uint8>(What));
 	return true;
 }
 
@@ -870,6 +1003,7 @@ void ARDPlayer::Die()
 	}
 	bDead = true;
 	DeadUntil = Hotel->GetServerWorldTimeSeconds() + DeathTime;
+	ARDHotel::Get(this)->HearDeath(this);
 	OnRep_StaffNumber();
 	ForceNetUpdate();
 }
@@ -896,10 +1030,9 @@ void ARDPlayer::Wash()
 	OnRep_StaffNumber();
 	if (bDead)
 	{
-		Revive();
 		if (Hotel)
 		{
-			Hotel->Say(FString::Printf(TEXT("%s has been washed back to life. Delicates cycle."), *StaffName()));
+			Hotel->Say(FString::Printf(TEXT("%s is now clean, and still dead. Try the medical bay."), *StaffName()));
 		}
 		return;
 	}
@@ -988,6 +1121,12 @@ void ARDPlayer::ServerGrab_Implementation(AActor* Target)
 	{
 		return;
 	}
+	ARDProp* Piece = Cast<ARDProp>(Target);
+	if (Piece && Piece->Kind == ERDPropKind::KeyPiece && ARDHotel::Get(this))
+	{
+		ARDHotel::Get(this)->FoundKey(Piece, this);
+		return;
+	}
 	Thing->Take(this);
 	ARDHotel::Noise(this, ERDNoise::Grab, Target->GetActorLocation());
 }
@@ -1013,9 +1152,15 @@ void ARDPlayer::ServerLetGo_Implementation(FVector_NetQuantizeNormal Aim, float 
 			Hotel->Deed(ERDDeed::ThrewColleague, this);
 		}
 	}
+	FVector Spot;
 	if (Power > 0.0f)
 	{
 		ARDHotel::Noise(this, ERDNoise::Throw, GetActorLocation());
+	}
+	else if (FindPlace(Way, Spot))
+	{
+		Carried->GetOwner()->SetActorLocation(Spot, false, nullptr, ETeleportType::TeleportPhysics);
+		Speed = FVector::ZeroVector;
 	}
 	Carried->Release(Speed);
 }
@@ -1054,7 +1199,8 @@ FVector ARDPlayer::HoldPoint(const URDGrabbable& Thing) const
 	Aim.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch), -35.0f, 50.0f);
 	Aim.Roll = 0.0f;
 	const bool bPerson = Thing.HalfHeight > 80.0f;
-	const float Lift = bPerson ? 25.0f : 15.0f;
+	// High enough to clear a desk, but never so high that it hides the view.
+	const float Lift = bPerson ? 25.0f : FMath::Clamp(61.0f - Thing.Under, 15.0f, 45.0f);
 	const FVector To = Middle + FVector(0.0f, 0.0f, Lift) + Aim.Vector() * Thing.HoldDistance;
 
 	FCollisionObjectQueryParams Solid(ECC_WorldStatic);
@@ -1063,6 +1209,33 @@ FVector ARDPlayer::HoldPoint(const URDGrabbable& Thing) const
 	const FCollisionShape Shape = bPerson ? FCollisionShape::MakeCapsule(Thing.Radius - 2.0f, Thing.HalfHeight - 2.0f) : FCollisionShape::MakeSphere(FMath::Min(Thing.Radius, 32.0f));
 	FHitResult Hit;
 	return GetWorld()->SweepSingleByObjectType(Hit, Middle, To, FQuat::Identity, Solid, Shape, Query) ? Hit.Location : To;
+}
+
+bool ARDPlayer::FindPlace(const FVector& Aim, FVector& Out) const
+{
+	if (!Carried || Carried->GetOwner()->IsA<ARDPlayer>())
+	{
+		return false;
+	}
+	const FVector Eye = GetPawnViewLocation();
+	FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(RoomPlace), false, this);
+	Query.AddIgnoredActor(Carried->GetOwner());
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByObjectType(Hit, Eye, Eye + Aim * Reach, Solid, Query) || Hit.ImpactNormal.Z < 0.8)
+	{
+		return false;
+	}
+	// Room for it to stand there?
+	const FVector Middle = Hit.ImpactPoint + FVector(0, 0, Carried->Under + 1.5);
+	const float Round = FMath::Max(6.0f, FMath::Min(Carried->Radius, Carried->Under) - 2.0f);
+	if (GetWorld()->OverlapAnyTestByObjectType(Middle + FVector(0, 0, FMath::Max(0.0f, Round - Carried->Under) + 2.0f), FQuat::Identity, Solid, FCollisionShape::MakeSphere(Round), Query))
+	{
+		return false;
+	}
+	Out = Middle;
+	return true;
 }
 
 // ---------------------------------------------------------------- Being thrown around
@@ -1239,7 +1412,7 @@ void ARDPlayer::Tick(float DeltaSeconds)
 	const ARDHotel* Hotel = ARDHotel::Get(this);
 	Torch->SetVisibility(Hotel && Hotel->IsOpen() && (!Hotel->HasPower() || GetActorLocation().Z < -100.0));
 	Legs->AirControl = bTumbling ? 0.0f : 0.35f;
-	Legs->MaxWalkSpeed = WalkSpeed * (Carried ? 1.0f - 0.5f * Carried->Heft : 1.0f) * (Hotel ? 1.0f + 0.1f * Hotel->Level(ERDUpgrade::Coffee) : 1.0f);
+	Legs->MaxWalkSpeed = WalkSpeed * (Carried ? 1.0f - 0.5f * Carried->Heft : 1.0f) * (!Hotel ? 1.0f : Hotel->GetContract() == ERDContract::NoCoffee && !Hotel->IsLobby() ? 0.8f : 1.0f + 0.1f * Hotel->Level(ERDUpgrade::Coffee));
 	const ERDTwist Twist = Hotel ? Hotel->GetTwist() : ERDTwist::None;
 	Legs->GravityScale = Twist == ERDTwist::LowGravity || bDead ? 0.45f : 1.3f;
 	const bool bSlippery = Twist == ERDTwist::WaxedFloors || (Hotel && Hotel->IsWet(GetActorLocation()));
@@ -1279,7 +1452,7 @@ void ARDPlayer::UpdateLook(float DeltaSeconds)
 	UpdateSmoke();
 	const bool bScreaming = Now < ScreamUntil;
 	const bool bGlow = Now < EyesUntil;
-	Mouth->SetRelativeScale3D(FMath::VInterpTo(Mouth->GetRelativeScale3D(), bScreaming ? FVector(0.08, 0.24, 0.30) : FVector(0.05, 0.14, 0.04), DeltaSeconds, 25.0f));
+	Mouth->SetRelativeScale3D(FMath::VInterpTo(Mouth->GetRelativeScale3D(), bScreaming ? FVector(0.08, 0.24, 0.30) : Voice->IsTalking() ? FVector(0.07, 0.16, 0.05 + 0.10 * FMath::Abs(FMath::Sin(Now * 17.0))) : FVector(0.05, 0.14, 0.04), DeltaSeconds, 25.0f));
 	for (const int32 Index : { LeftPupilIndex, RightPupilIndex })
 	{
 		Parts[Index]->SetRelativeScale3D(bGlow ? FVector(0.12, 0.16, 0.20) : FVector(0.07, 0.07, 0.09));

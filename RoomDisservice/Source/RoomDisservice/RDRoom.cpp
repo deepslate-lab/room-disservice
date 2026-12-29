@@ -144,7 +144,13 @@ void ARDRoom::OnRep_Walls()
 bool ARDRoom::Contains(const FVector& Point) const
 {
 	const FVector Local = Point - GetActorLocation();
-	return FMath::Abs(Local.X) < HalfX + 5.0f && FMath::Abs(Local.Y) < HalfY + 5.0f && Local.Z > -30.0f && Local.Z < 330.0f;
+	const FVector Size = GetActorScale3D().GetAbs();
+	return FMath::Abs(Local.X) < HalfX * Size.X + 5.0f && FMath::Abs(Local.Y) < HalfY * Size.Y + 5.0f && Local.Z > -30.0f && Local.Z < 330.0f;
+}
+
+FString ARDRoom::Label() const
+{
+	return Number == GymNumber ? FString(TEXT("The gym")) : Number == SpaNumber ? FString(TEXT("The spa")) : Number == BarNumber ? FString(TEXT("The bar")) : FString::Printf(TEXT("Room %d"), Number);
 }
 
 ERDPaint ARDRoom::WallColour() const
@@ -197,6 +203,10 @@ void ARDRoom::BreakLamp(ARDPlayer* By)
 		if (ARDHotel* Hotel = ARDHotel::Get(this))
 		{
 			Hotel->Deed(ERDDeed::BrokeLight, By);
+			if (Hotel->GetPhase() == ERDPhase::Night)
+			{
+				Hotel->HearLampBreak();
+			}
 		}
 	}
 }

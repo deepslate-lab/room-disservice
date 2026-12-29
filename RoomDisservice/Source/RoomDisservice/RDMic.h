@@ -9,7 +9,8 @@
 
 /**
  * Turns shouting into the microphone into a scream in the game.
- * Only the loudness is worked out, on this computer. The sound itself is never kept or sent anywhere.
+ * For screams only the loudness is worked out, on this computer.
+ * The sound itself leaves this class only while the player is talking with voice chat switched on. It is never recorded.
  */
 UCLASS()
 class ROOMDISSERVICE_API URDMic : public UGameInstanceSubsystem, public FTickableGameObject
@@ -36,6 +37,14 @@ public:
 	void IgnoreFor(float Seconds);
 	/** For tests: pretend the microphone hears this. Below 0 goes back to the real one. */
 	void Pretend(float NewLevel) { Pretended = NewLevel; }
+	/** For tests: pretend somebody says "aaaah". */
+	void PretendSpeech(bool bOn) { bPretendSpeech = bOn; }
+
+	static constexpr int32 SpeechRate = 16000;
+	/** Voice chat wants words, or no longer does. */
+	void Listen(bool bOn);
+	/** Adds what was said since last time, as 16 bit samples. */
+	void TakeSpeech(TArray<uint8>& Out);
 
 private:
 	void Open();
@@ -43,6 +52,13 @@ private:
 
 	TUniquePtr<Audio::FAudioCapture> Capture;
 	std::atomic<float> Heard { 0.0f };
+	std::atomic<bool> bWords { false };
+	FCriticalSection WordsLock;
+	TArray<int16> Words;
+	double WordsStep = 0.0;
+	bool bPretendSpeech = false;
+	double PretendAt = 0.0;
+	double PretendTone = 0.0;
 	FString OpenName;
 	bool bAllowed = false;
 	bool bOpen = false;

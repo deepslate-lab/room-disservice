@@ -138,11 +138,11 @@ void ARDStalker::Catch(ARDPlayer* Who)
 	if (ARDHotel* Hotel = ARDHotel::Get(this))
 	{
 		// Somebody on their own only gets a fright, and a possessed person already has a ghost in them.
-		if (Hotel->StaffCount() > 1)
+		if (Hotel->StaffCount() > 1 && !Hotel->IsSecretOpen())
 		{
 			Who->Die();
 		}
-		Hotel->Say(Who->IsDead() ? FString::Printf(TEXT("The Previous Manager got %s. The washing machine might help."), *Who->StaffName()) : FString::Printf(TEXT("The Previous Manager found %s"), *Who->StaffName()));
+		Hotel->Say(Who->IsDead() ? FString::Printf(TEXT("The Previous Manager got %s. Carry them to the medical bay."), *Who->StaffName()) : Hotel->IsSecretOpen() ? FString::Printf(TEXT("The Previous Manager works for you now. He still gave %s a fright"), *Who->StaffName()) : FString::Printf(TEXT("The Previous Manager found %s"), *Who->StaffName()));
 	}
 	HideFarAway();
 	WakeAt = GetWorld()->GetTimeSeconds() + 7.0;

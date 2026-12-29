@@ -5,7 +5,7 @@
 #include "RDProp.generated.h"
 
 UENUM(BlueprintType)
-enum class ERDPropKind : uint8 { Suitcase, Trunk, Vase, Crate, Pin, PaintRed, PaintBlue, PaintGreen, Head, Bulb, Luggage, Dinner, Cat, Armchair, Wine };
+enum class ERDPropKind : uint8 { Suitcase, Trunk, Vase, Crate, Pin, PaintRed, PaintBlue, PaintGreen, Head, Bulb, Luggage, Dinner, Cat, Armchair, Wine, Groceries, Duck, Towel, Dumbbell, KeyPiece };
 
 /** Something that can be carried and thrown. Hitting a player hard enough knocks them over. */
 UCLASS()
@@ -22,6 +22,14 @@ public:
 	virtual void OnRep_ReplicatedMovement() override;
 	/** Host only: back to where it belongs. The head hides somewhere new each time, and dinners are thrown away. */
 	void SendHome();
+	/** Host only: between shifts. Deliveries stay where they are, ducks do not. */
+	void TidyAway();
+	/** Host only: puts this bulb in that lamp. The bulb is used up, one way or another. */
+	void ScrewIn(class ARDRoom* Room, class ARDPlayer* By);
+	/** Host only: bought at a suspicious price. Looks exactly the same. */
+	bool bCheap = false;
+	/** Who cooked this. */
+	TWeakObjectPtr<class ARDPlayer> Cook;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, ReplicatedUsing = OnRep_Kind, Category = "Room") ERDPropKind Kind = ERDPropKind::Suitcase;
@@ -33,6 +41,8 @@ private:
 	UFUNCTION() void OnHit(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, FVector Impulse, const FHitResult& Hit);
 	void Dress();
 	void SendHomeSoon();
+	void VanishSoon();
+	bool bUsedUp = false;
 	/** Cursed luggage hops away from people and wriggles out of their hands. Host only. */
 	void Misbehave();
 	/** A head that somebody is asking for can be found by ear. Host only. */

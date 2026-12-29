@@ -13,14 +13,29 @@ UENUM()
 enum class ERDPhase : uint8 { None, Prep, Night, Morning, Lobby };
 
 /** Things people do that the hotel remembers, for reviews and for a possessed player's secret job. */
-enum class ERDDeed : uint8 { BrokeLight, CutPower, ThrewColleague, PaintedColleague, PaintedRoom, PleasedGuest, WashedInnocent, CuredColleague, Sabotage, LoosenedPipe, LoosenedBoiler, FlippedSwitch, Repaired, Count };
+enum class ERDDeed : uint8 { BrokeLight, CutPower, ThrewColleague, PaintedColleague, PaintedRoom, PleasedGuest, WashedInnocent, CuredColleague, Sabotage, LoosenedPipe, LoosenedBoiler, FlippedSwitch, Repaired, LoosenedPlank, OrderedRubbish, UnpluggedCamera, Tripped, Cooked, Served, Died, Accused, Count };
 
 UENUM()
-enum class ERDNoise : uint8 { Scream, Throw, Grab, Thud, Glass, Bell, Splat, Cash, PowerDown, PowerUp, Click, Laugh, Moan, Wash, Angry, Drone, Mumble, Meow, Burst, Count };
+enum class ERDNoise : uint8 { Scream, Throw, Grab, Thud, Glass, Bell, Splat, Cash, PowerDown, PowerUp, Click, Laugh, Moan, Wash, Angry, Drone, Mumble, Meow, Burst, Creak, Honk, Boom, Quack, Gong, Hum, Hammer, Count };
 
 /** Things the hotel can buy. Each has up to three levels. */
 UENUM(BlueprintType)
-enum class ERDUpgrade : uint8 { Coffee, Pillows, Generator, Gym, Glasses, Rooms, Count };
+enum class ERDUpgrade : uint8 { Coffee, Pillows, Generator, Gym, Glasses, Rooms, Spa, Bar, Cameras, Count };
+
+/** Things to order on the reception computer. They land outside the front door. */
+UENUM()
+enum class ERDGoods : uint8 { Bulbs, CheapBulbs, Food, CheapFood, Ducks, Count };
+
+/** A risky deal for one night, chosen while the hotel is closed. */
+UENUM()
+enum class ERDContract : uint8 { None, LightsOut, FullHouse, CursedFloors, DryHouse, NoCoffee, Count };
+
+/** Something extra to aim for tonight. */
+UENUM()
+enum class ERDGoal : uint8 { None, NobodyDies, NoBrokenLamps, NoTantrums, FewTrips, NoThrowing, BigTips, Count };
+
+UENUM()
+enum class ERDBigNight : uint8 { None, Wedding, Vip };
 
 /** Something odd about tonight, from the second night on. */
 UENUM()
@@ -37,6 +52,14 @@ public:
 	UPROPERTY() int32 Night = 1;
 	UPROPERTY() int32 Money = 0;
 	UPROPERTY() TArray<uint8> Levels;
+	UPROPERTY() int32 Bulbs = 4;
+	UPROPERTY() int32 CheapBulbs = 0;
+	UPROPERTY() int32 Meals = 4;
+	UPROPERTY() int32 CheapMeals = 0;
+	UPROPERTY() float Rating = 2.5f;
+	/** These two survive a bankruptcy. */
+	UPROPERTY() int32 KeyPieces = 0;
+	UPROPERTY() bool bSecretOpen = false;
 };
 
 /** Runs the night: the clock, the money, the power and the morning reviews. Does nothing on maps without guests. */
@@ -77,8 +100,14 @@ public:
 	int32 GetRent() const;
 	int32 StaffCount() const { return FMath::Max(1, PlayerArray.Num()); }
 	// Fewer people get more patient guests with longer breaks. Tuned with Balance/simulate.py.
-	float PatienceFactor() const { return StaffCount() == 1 ? 2.0f : StaffCount() == 2 ? 1.45f : StaffCount() == 3 ? 1.2f : StaffCount() == 4 ? 1.1f : 1.0f; }
-	float RestFactor() const { return StaffCount() == 1 ? 2.8f : StaffCount() == 2 ? 1.7f : FMath::Max(0.3f, 1.45f - 0.17f * (StaffCount() - 1)); }
+	float PatienceFactor() const { return StaffCount() == 1 ? 2.3f : StaffCount() == 2 ? 1.45f : StaffCount() == 3 ? 1.2f : StaffCount() == 4 ? 1.1f : 1.0f; }
+	/** With more guests than a team this size usually gets, each of them rests longer between wishes. */
+	float RestFactor() const
+	{
+		const int32 Usual = 3 + (StaffCount() >= 4) + (StaffCount() >= 6);
+		const float Calm = 1.0f + static_cast<float>(FMath::Max(0, Guests.Num() - Usual)) / Usual;
+		return Calm * (StaffCount() == 1 ? 2.8f : StaffCount() == 2 ? 1.7f : FMath::Max(0.3f, 1.45f - 0.17f * (StaffCount() - 1)));
+	}
 	bool IsBankrupt() const { return bBankrupt; }
 	ERDTwist GetTwist() const { return Twist; }
 	static FString TwistText(ERDTwist What);
@@ -87,10 +116,50 @@ public:
 	static FString UpgradeText(ERDUpgrade What);
 	static constexpr int32 TopLevel = 3;
 	/** There are only so many rooms to open. */
-	static int32 Highest(ERDUpgrade What) { return What == ERDUpgrade::Rooms ? 2 : TopLevel; }
+	static int32 Highest(ERDUpgrade What) { return What == ERDUpgrade::Rooms ? 2 : What >= ERDUpgrade::Spa ? 1 : TopLevel; }
 	/** More staff and more open rooms mean more guests. */
 	int32 GuestsTonight() const;
 	int32 RoomsOpen() const;
+	// ---- Version 4: orders, contracts, goals, stars, meetings and secrets
+	static FString GoodsText(ERDGoods What);
+	static FString GoodsNote(ERDGoods What);
+	static int32 GoodsPrice(ERDGoods What);
+	static FString UpgradeName(ERDUpgrade What);
+	static FString ContractName(ERDContract What);
+	static FString ContractText(ERDContract What);
+	/** What a contract does to tips. */
+	static float ContractPay(ERDContract What);
+	FString GoalText() const;
+	int32 GoalReward() const { return 90 + 15 * FMath::Min(Night, 10); }
+	ERDContract GetContract() const { return Contract; }
+	ERDGoal GetGoal() const { return Goal; }
+	ERDBigNight GetBigNight() const { return BigNight; }
+	/** 1 to 5. Better hotels get richer, fussier guests. */
+	float GetRating() const { return Rating; }
+	/** Everything that changes how much a tip is worth. */
+	float TipFactor() const;
+	int32 GetMeals() const { return Meals + CheapMeals; }
+	int32 CountBulbs() const;
+	/** How many deliveries are still on the road. */
+	int32 OnTheWay() const { return Expected; }
+	int32 ReviveFee() const { return 50 + 10 * FMath::Clamp(Night, 1, 10); }
+	int32 GetReportNumber() const { return ReportNumber; }
+	const TArray<FString>& GetAwards() const { return Awards; }
+	ARDPlayer* GetBest() const { return Best; }
+	ARDPlayer* GetWorst() const { return Worst; }
+	bool IsMeeting() const { return MeetingEnds > 0.0f; }
+	int32 GetMeetingNumber() const { return MeetingNumber; }
+	float MeetingLeft() const { return FMath::Max(0.0f, MeetingEnds - static_cast<float>(GetServerWorldTimeSeconds())); }
+	static constexpr float MeetingTime = 35.0f;
+	/** The normal ones always outnumber the possessed ones. */
+	int32 MaxPossessed() const { return StaffCount() <= 4 ? 1 : StaffCount() <= 6 ? 2 : 3; }
+	int32 GetKeyPieces() const { return KeyPieces; }
+	bool IsSecretOpen() const { return bSecretOpen; }
+	static constexpr int32 KeysNeeded = 4;
+	const TArray<TObjectPtr<ARDRoom>>& GetAmenities() const { return Amenities; }
+	/** The gym, spa and bar that have been bought. */
+	TArray<ARDRoom*> OpenAmenities() const;
+	bool IsWashingOff() const { return Contract == ERDContract::DryHouse && Phase == ERDPhase::Night; }
 	const TArray<FString>& GetReviews() const { return Reviews; }
 	const FString& GetNews() const { return News; }
 	bool IsNewsFresh() const { return GetServerWorldTimeSeconds() < NewsUntil; }
@@ -126,9 +195,38 @@ public:
 
 	static constexpr float PrepTime = 100.0f;
 	static constexpr float NightTime = 360.0f;
-	static constexpr float MorningTime = 45.0f;
-	/** The review card goes away after this long, so people can go shopping. */
-	static constexpr float ReviewTime = 20.0f;
+	/** Only for robots. People stay until somebody rings the bell. */
+	static constexpr float RobotMorning = 15.0f;
+
+	// Host only, version 4.
+	void Order(ERDGoods What, ARDPlayer* Who);
+	void Sign(ERDContract What, ARDPlayer* Who);
+	/** 99 is nobody. */
+	void Vote(ARDPlayer* Who, uint8 Number);
+	void CallMeeting(ARDPlayer* Who);
+	/** Takes one meal out of the larder. False if it is empty. */
+	bool TakeMeal(bool& bCheap);
+	/** Puts a box of food away. */
+	void StoreFood(class ARDProp* Box, ARDPlayer* Who);
+	void FoundKey(ARDProp* Piece, ARDPlayer* Who);
+	void HearTantrum() { ++Tantrums; }
+	void HearLampBreak() { ++LampsBroken; }
+	void HearDeath(ARDPlayer* Who) { ++Deaths; Deed(ERDDeed::Died, Who); }
+	/** The wedding: the groom has cold feet, and the bride is counting. */
+	bool IsGroomMissing() const { return BigNight == ERDBigNight::Wedding && !bGroomFound; }
+	void WeddingNews(ARDGhost* Guest, bool bWasHiding);
+	/** For tests. */
+	void SetNight(int32 NewNight) { Night = NewNight; }
+	void SetRating(float NewRating) { Rating = NewRating; }
+	void SetUpgrade(ERDUpgrade What, int32 NewLevel) { Levels[static_cast<int32>(What)] = static_cast<uint8>(NewLevel); }
+	void SetMoney(int32 NewMoney) { Money = NewMoney; }
+	void SetStock(int32 NewMeals, int32 NewCheap) { Meals = NewMeals; CheapMeals = NewCheap; }
+	void SetGoal(ERDGoal What) { Goal = What; }
+	void SetContract(ERDContract What) { Contract = What; }
+	void Judge();
+	void InspectNow();
+	class ARDFixture* LoosenPlank(ARDPlayer* By);
+	int32 CountLoosePlanks() const;
 
 private:
 	UFUNCTION() void OnRep_Power();
@@ -176,6 +274,51 @@ private:
 	UPROPERTY(Replicated) float NewsUntil = 0.0f;
 	UPROPERTY(Replicated) TArray<TObjectPtr<ARDGhost>> Guests;
 	UPROPERTY(Replicated) TArray<TObjectPtr<ARDRoom>> Rooms;
+	UPROPERTY(Replicated) TArray<TObjectPtr<ARDRoom>> Amenities;
+
+	UPROPERTY(Replicated) ERDContract Contract = ERDContract::None;
+	UPROPERTY(Replicated) ERDGoal Goal = ERDGoal::None;
+	UPROPERTY(Replicated) ERDBigNight BigNight = ERDBigNight::None;
+	UPROPERTY(Replicated) float Rating = 2.5f;
+	UPROPERTY(Replicated) int32 Meals = 4;
+	UPROPERTY(Replicated) int32 CheapMeals = 0;
+	UPROPERTY(Replicated) int32 Expected = 0;
+	UPROPERTY(Replicated) int32 ReportNumber = 0;
+	UPROPERTY(Replicated) TArray<FString> Awards;
+	UPROPERTY(Replicated) TObjectPtr<ARDPlayer> Best;
+	UPROPERTY(Replicated) TObjectPtr<ARDPlayer> Worst;
+	UPROPERTY(Replicated) float MeetingEnds = 0.0f;
+	UPROPERTY(Replicated) int32 MeetingNumber = 0;
+	UPROPERTY(Replicated) int32 KeyPieces = 0;
+	UPROPERTY(Replicated) bool bSecretOpen = false;
+	struct FDelivery { ERDGoods What; double At; };
+	TArray<FDelivery> Deliveries;
+	/** The shelf in the basement where bulbs live. */
+	TArray<FTransform> BulbSpots;
+	UPROPERTY() TArray<TObjectPtr<class ARDFixture>> Planks;
+	TMap<TWeakObjectPtr<ARDPlayer>, double> TripAgain;
+	double NextPlank = 0.0;
+	double NextCreak = 0.0;
+	bool bMeetingHeld = false;
+	bool bGroomFound = false;
+	bool bMarried = false;
+	int32 WeddingJoy = 0;
+	int32 Tantrums = 0;
+	int32 LampsBroken = 0;
+	int32 Deaths = 0;
+	int32 Trips = 0;
+	int32 Throws = 0;
+	int32 InspectorStage = 0;
+	void BeginPlayStock();
+	void PutBulbs(int32 Good, int32 Cheap);
+	void ShelveBulbs();
+	void Deliver(ERDGoods What);
+	void PrepareNight();
+	void TickExtras();
+	void TickPlanks();
+	int32 PlanksWanted() const;
+	bool IsGoalMet() const;
+	void GiveAwards();
 
 	struct FTally { int32 Count[static_cast<int32>(ERDDeed::Count)] = {}; };
 	TMap<TWeakObjectPtr<ARDPlayer>, FTally> Tallies;

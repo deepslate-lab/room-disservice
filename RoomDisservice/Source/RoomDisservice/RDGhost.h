@@ -8,13 +8,13 @@
 class ARDPlayer;
 
 UENUM(BlueprintType)
-enum class ERDGuestKind : uint8 { Bride, Miner, Colonel, Diva, Chef };
+enum class ERDGuestKind : uint8 { Bride, Miner, Colonel, Diva, Chef, Vampire, Pirate, Librarian, Jester, Magician, Groom };
 
 UENUM(BlueprintType)
 enum class ERDGuestState : uint8 { Away, AtDesk, Settling, Waiting, Content, Possessing, Tantrum };
 
 UENUM(BlueprintType)
-enum class ERDWant : uint8 { None, RedWalls, BlueWalls, GreenWalls, Dark, Bright, Cold, Warm, Scream, Head, Vase, Luggage, Dinner, Dance, Story, Hide, Armchair, Colleague, Choir, Cat, Wine };
+enum class ERDWant : uint8 { None, RedWalls, BlueWalls, GreenWalls, Dark, Bright, Cold, Warm, Scream, Head, Vase, Luggage, Dinner, Dance, Story, Hide, Armchair, Colleague, Choir, Cat, Wine, Towel, Dumbbell };
 
 /** A guest. Floats through walls, wants things, and gets into people when ignored. */
 UCLASS()
@@ -49,6 +49,13 @@ public:
 	ERDGuestKind GetKind() const { return Kind; }
 	float PatienceLeft() const;
 	ARDRoom* GetRoom() const { return Room; }
+	/** Where it is waiting: its own room, or the gym, the spa or the bar. */
+	ARDRoom* Where() const { return Venue ? Venue.Get() : Room.Get(); }
+	/** Host only: very important, very impatient, very rich. */
+	void SetVip(bool bNew) { bVip = bNew; ForceNetUpdate(); }
+	bool IsVip() const { return bVip; }
+	/** For tests. */
+	void SendTo(ARDRoom* NewVenue) { Venue = NewVenue; ForceNetUpdate(); }
 
 	// Host only.
 	void Arrive(float Delay);
@@ -95,6 +102,9 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ColonelParts;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> DivaParts;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ChefParts;
+	/** The clothes of the newer guests, and who wears each piece. */
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Costume;
+	TArray<ERDGuestKind> CostumeOf;
 	void DressUp();
 	ERDGuestKind FirstKind = ERDGuestKind::Bride;
 	ERDGuestKind ShownKind = ERDGuestKind::Bride;
@@ -107,6 +117,8 @@ private:
 	UPROPERTY(Replicated) float WantEnds = 0.0f;
 
 	UPROPERTY(Replicated) float Progress = 0.0f;
+	UPROPERTY(Replicated) TObjectPtr<ARDRoom> Venue;
+	UPROPERTY(Replicated) bool bVip = false;
 	TSet<TWeakObjectPtr<ARDPlayer>> Dancers;
 	TWeakObjectPtr<ARDPlayer> LastSinger;
 	double LastSang = -100.0;

@@ -198,14 +198,14 @@ slab("Floor", -1520, 1220, -720, 720, -30, 0, CARPET, (WEST_DOWN, CHUTE))
 slab("SouthFloor", -810, 1220, SOUTH - 10, -720, -30, 0, WOOD, (EAST_DOWN,))
 slab("Ceiling", -1520, 1220, -720, 720, TOP, UP, PLASTER, (WEST_UP, CHUTE))
 slab("SouthCeiling", -810, 1220, SOUTH - 10, -720, TOP, UP, PLASTER, (EAST_UP,))
-wall_x("OuterN", 710, -1520, 1220, doors=(130,))
-wall_x("OuterS", -710, -1520, 1220, doors=(-400, 130, 605, 1000))
+wall_x("OuterN", 710, -1520, 1220, doors=(130, 960))
+wall_x("OuterS", -710, -1520, 1220, doors=(-400, 130, 605, 995))
 wall_y("OuterW", -1510, -700, 700)
-wall_y("OuterE", 1210, SOUTH, 700)
+wall_y("OuterE", 1210, SOUTH, 700, doors=(0,))
 wall_x("SouthS", SOUTH, -810, 1220, mat=OCHRE)
 wall_y("SouthW", -800, SOUTH, -720, mat=OCHRE)
 wall_y("StairW", 430, SOUTH, -720, doors=(-800,), mat=OCHRE)
-wall_y("StairE", 780, SOUTH, -720, doors=(-800,), mat=OCHRE)
+wall_y("StairE", 780, SOUTH, -720, mat=OCHRE)
 GROUND = (-250, -730)
 wall_x("CorridorN", 150, -1500, 0, doors=GROUND + (-1210,))
 wall_x("CorridorS", -150, -1500, 0, doors=(-350, -1225))
@@ -222,6 +222,15 @@ wall_y("LockerW", 10, 720, 1200, mat=OCHRE)
 wall_y("LockerE", 690, 720, 1200, mat=OCHRE)
 wall_x("LockerN", 1190, 0, 700, mat=OCHRE)
 
+# ---- The gym, next to the locker room, and the porch where the van leaves things
+slab("GymFloor", 720, 1200, 720, 1270, -30, 0, WOOD)
+slab("GymCeiling", 720, 1200, 720, 1270, TOP, UP, PLASTER)
+slab("PorchFloor", 1220, 1660, -260, 260, -30, 0, STONE)
+slab("PorchRoof", 1220, 1660, -260, 260, TOP, UP, WOOD)
+box("PorchN", 1220, 1660, 240, 260, 0, TOP, STONE)
+box("PorchS", 1220, 1660, -260, -240, 0, TOP, STONE)
+box("PorchE", 1640, 1660, -240, 240, 0, TOP, surface("Night", (0.004, 0.005, 0.014), (0.004, 0.005, 0.014), 100))
+
 # ---- First floor: six bedrooms, a linen cupboard with the laundry chute, a lounge and a door that stays shut
 UPPER = (-1210, -730, -250, 230, 710)
 wall_x("UpN", 710, -1520, 1220, z0=UP, z1=UTOP)
@@ -230,7 +239,7 @@ wall_x("UpS2", -710, 780, 1220, z0=UP, z1=UTOP)
 wall_y("UpW", -1510, -700, 700, z0=UP, z1=UTOP)
 wall_y("UpE", 1210, -700, 700, z0=UP, z1=UTOP)
 wall_x("UpHallN", 150, -1500, 1200, doors=UPPER + (1075,), z0=UP, z1=UTOP)
-wall_x("UpHallS", -150, -1500, 430, doors=(-1225, -560, -100), z0=UP, z1=UTOP)
+wall_x("UpHallS", -150, -1500, 430, doors=(-1225, -560, -100, 265), z0=UP, z1=UTOP)
 wall_x("UpHallS2", -150, 780, 1200, doors=(1000,), z0=UP, z1=UTOP)
 for i, x in enumerate((-970, -490, -10, 470, 950)):
     wall_y("UpBetween_%d" % i, x, 160, 700, z0=UP, z1=UTOP)
@@ -253,7 +262,9 @@ slab("CellarCeiling", -90, 770, SOUTH + 10, -720, -34, -30, STONE, (EAST_DOWN,))
 slab("BasementFloor", -1520, 430, -720, 170, B0 - 30, B0, STONE)
 slab("CellarFloor", -110, 790, SOUTH - 10, -720, B0 - 30, B0, STONE)
 wall_x("BaseN", 150, -1520, 430, z0=B0, z1=-30)
-wall_x("BaseS", -710, -1520, 790, doors=(210,), z0=B0, z1=-30)
+wall_x("BaseS", -710, -1520, 790, doors=(-400, 210), z0=B0, z1=-30)
+slab("SpaFloor", -660, -140, -1290, -720, B0 - 30, B0, TILES)
+slab("SpaCeiling", -660, -140, -1290, -720, -34, -30, STONE)
 wall_y("BaseW", -1510, -700, 150, z0=B0, z1=-30)
 wall_y("BaseE", 420, -700, 150, z0=B0, z1=-30)
 wall_y("StorageE", -860, -700, 140, doors=(-430,), z0=B0, z1=-30)
@@ -282,7 +293,8 @@ box("ChuteRimE", CX1, CX1 + 12, CY0, CY1 + 12, UP, UP + 35, WOOD)
 box("ChutePile", CX0 - 20, CX1 + 5, CY0, CY1 + 20, B0, B0 + 28, LINEN)
 
 # ---- Rooms, switches and guests
-kinds = (unreal.RDGuestKind.BRIDE, unreal.RDGuestKind.MINER, unreal.RDGuestKind.COLONEL, unreal.RDGuestKind.DIVA, unreal.RDGuestKind.CHEF)
+kinds = (unreal.RDGuestKind.BRIDE, unreal.RDGuestKind.MINER, unreal.RDGuestKind.COLONEL, unreal.RDGuestKind.DIVA, unreal.RDGuestKind.CHEF,
+         unreal.RDGuestKind.VAMPIRE, unreal.RDGuestKind.PIRATE, unreal.RDGuestKind.LIBRARIAN, unreal.RDGuestKind.JESTER, unreal.RDGuestKind.MAGICIAN)
 FIX = unreal.RDFixtureKind
 fixture = cls("RDFixture")
 PROP = cls("RDProp")
@@ -335,9 +347,30 @@ for i, (x, z, side) in enumerate(BEDROOMS):
     sign("Number_%d" % i, str(i + 1), at(0, -292, 262), -90 * side, 45)
     prop(KIND.SUITCASE, at(150, 210, 26), 25 * i)
 for i, kind in enumerate(kinds):
-    guest = spawn(cls("RDGhost"), "Guest_%d" % (i + 1), (1350, -160 + 150 * i, 5))
+    guest = spawn(cls("RDGhost"), "Guest_%d" % (i + 1), (1350 + 130 * (i // 5), -160 + 150 * (i % 5), 5))
     guest.set_editor_property("kind", kind)
-    guest.set_editor_property("room", rooms[i])
+    guest.set_editor_property("room", rooms[i % len(rooms)])
+
+# The gym, the spa and the bar are rooms as well, boarded up until somebody buys them
+for words, number, loc, side, size in (("GYM", 21, (960, 990, 0), 1, (1, 1)), ("SPA", 22, (-400, -990, B0), -1, (1, 1)), ("BAR", 23, (995, -1145, 0), -1, (0.89, 1.55))):
+    room = spawn(cls("RDRoom"), words, loc, yaw=0 if side > 0 else 180)
+    room.set_editor_property("number", number)
+    room.set_actor_scale3d(unreal.Vector(size[0], size[1], 1))
+    wall = -710 if side < 0 else 710
+    fix(FIX.LIGHT_SWITCH, (loc[0] + 105 * side, wall - 14 * side, loc[2] + 125), -90 * side, room)
+    fix(FIX.THERMOSTAT, (loc[0] + 155 * side, wall - 14 * side, loc[2] + 130), -90 * side, room)
+    sign("Sign_" + words, words, (loc[0], wall - 12 * side, loc[2] + 262), -90 * side, 30)
+for i in range(3):
+    prop(KIND.DUMBBELL, (780 + 60 * i, 1190, 40))
+box("Treadmill", 1040, 1120, 1000, 1180, 0, 22, STONE)
+box("TreadmillPost", 1040, 1120, 1170, 1180, 22, 125, DARK)
+box("WeightBench", 780, 830, 900, 1040, 0, 45, LINEN)
+box("SpaPoolA", -610, -590, -1230, -1010, B0, B0 + 55, TILES)
+box("SpaPoolB", -420, -400, -1230, -1010, B0, B0 + 55, TILES)
+box("SpaPoolC", -590, -420, -1030, -1010, B0, B0 + 55, TILES)
+box("SpaPoolD", -590, -420, -1230, -1210, B0, B0 + 55, TILES)
+box("SpaWater", -590, -420, -1210, -1030, B0, B0 + 38, surface("Water", (0.02, 0.22, 0.25), (0.03, 0.30, 0.32), 14, True, 0.1))
+box("SpaBench", -290, -190, -1240, -1190, B0, B0 + 45, DARK)
 
 # Reception
 box("Desk", 350, 420, -430, -130, 0, 100, DARK)
@@ -349,14 +382,28 @@ prop(KIND.TRUNK, (1140, -480, 34), 20)
 for i in range(3):
     prop(KIND.LUGGAGE, (1080, 200 + 90 * i, 30), 90)
 
-# Upgrades for sale, on the lobby's north wall
-sells = ((unreal.RDUpgrade.COFFEE, "COFFEE"), (unreal.RDUpgrade.PILLOWS, "PILLOWS"), (unreal.RDUpgrade.GENERATOR, "GENERATOR"), (unreal.RDUpgrade.GYM, "GYM"), (unreal.RDUpgrade.GLASSES, "GHOST GLASSES"), (unreal.RDUpgrade.ROOMS, "MORE ROOMS"))
-for i, (what, words) in enumerate(sells):
-    x = 1060 - 150 * i
-    board = fix(FIX.UPGRADE, (x, 694, 140), -90)
-    board.set_editor_property("sells", what)
-    sign("Sells_%d" % i, words, (x, 686, 190), -90, 16)
-sign("SellsTitle", "SPEND YOUR TIPS WISELY", (685, 696, 235), -90, 34)
+# The reception computer, the security screen and the gong
+fix(FIX.COMPUTER, (385, -295, 100), 180)
+spawn(cls("RDMonitor"), "Monitor", (18, -300, 175))
+fix(FIX.MEETING_BELL, (800, -694, 150), 90)
+sign("GongSign", "STAFF MEETINGS", (800, -697, 205), 90, 16)
+
+# Security cameras, high up in the corners
+for i, (loc, yaw, pitch) in enumerate((((-30, 130, 285), 190, -18), ((1180, -130, UP + 285), 172, -18), ((-30, -180, 285), 215, -25), ((-20, -180, B0 + 285), 205, -25))):
+    a = spawn(fixture, "Camera_%d" % i, loc, yaw, pitch)
+    a.set_editor_property("kind", FIX.CAMERA)
+    a.set_editor_property("slot", i)
+
+# Floorboards that will not stay down. In the middle of the way, with room to walk round them.
+for x, y, z, yaw in ((300, 60, 0, 90), (560, 380, 0, 90), (860, -330, 0, 90), (980, 120, 0, 90), (605, -560, 0, 0), (-180, 20, 0, 90), (-560, -30, 0, 90), (-900, 30, 0, 90), (-1290, 0, 0, 90),
+                     (-400, -300, 0, 0), (-300, -900, 0, 90), (150, -900, 0, 90), (605, -790, 0, 0),
+                     (-1000, 20, UP, 90), (-420, -30, UP, 90), (30, 30, UP, 90), (480, -20, UP, 90), (880, 20, UP, 90), (690, -700, UP, 0), (-1225, -260, UP, 0)):
+    fix(FIX.PLANK, (x, y, z + 1.5), yaw)
+
+# Medical bay, where the staff room was
+fix(FIX.MED_BED, (-1360, 400, 0))
+box("MedCabinet", -1300, -1100, 660, 698, 0, 190, PLASTER)
+sign("MedRules", "PAY FIRST. HEAL LATER.", (-1200, 656, 150), -90, 18, (255, 90, 80))
 
 # Paint shelf in the lobby
 box("PaintShelf", 40, 90, 260, 620, 0, 70, DARK)
@@ -364,10 +411,12 @@ for i, k in enumerate((KIND.PAINT_RED, KIND.PAINT_RED, KIND.PAINT_BLUE, KIND.PAI
     prop(k, (65, 290 + 60 * i, 90))
 
 # The front door with its sign, and shutters that keep everybody in the lobby until it says open
-box("DoorFrame", 1188, 1200, -110, 110, 0, 262, DARK)
-for y0, y1 in ((-94, -3), (3, 94)):
-    box("FrontDoor", 1182, 1190, y0, y1, 4, 246, CARPET)
-fix(FIX.SIGN, (1176, 0, 150), 180)
+for y in (-86, 86):
+    box("DoorPost", 1192, 1228, y - 6, y + 6, 0, 246, DARK)
+box("DoorTop", 1192, 1228, -92, 92, 235, 250, DARK)
+for y in (-88, 80):
+    box("FrontDoor", 1230, 1322, y, y + 8, 4, 233, CARPET)
+fix(FIX.SIGN, (1194, 160, 150), 180)
 
 
 def gate(kind, loc, yaw, wide, high):
@@ -375,14 +424,15 @@ def gate(kind, loc, yaw, wide, high):
 
 
 gate(FIX.HOTEL_GATE, (0, 0), 0, 300, 319)
-for x in (130, 605, 1000):
+for x in (130, 605, 995):
     gate(FIX.HOTEL_GATE, (x, -710), 90, DOOR, LINTEL)
+gate(FIX.HOTEL_GATE, (960, 710), -90, DOOR, LINTEL)
 gate(FIX.LOCKER_GATE, (130, 710), -90, DOOR, LINTEL)
 sign("LockerSign", "LOCKER ROOM", (130, 698, 262), -90, 24)
 
 # Locker room: twelve uniforms, a mirror, and everything else you can wear
-for i in range(12):
-    fix(FIX.LOCKER, (72 + 50.5 * i, 1156, 0), -90).set_editor_property("slot", i)
+for i in range(16):
+    fix(FIX.LOCKER, ((72 + 50.5 * i, 1156, 0) if i < 12 else (656, 1080 - 50.5 * (i - 12), 0)), -90 if i < 12 else 180).set_editor_property("slot", i)
 spawn(cls("RDMirror"), "Mirror", (24, 950, 135))
 for i, (words, y, z) in enumerate((("HAIR", 1070, 185), ("HAIR COLOUR", 1070, 145), ("HATS", 830, 185), ("BOTTOMS", 830, 145), ("SKIN", 830, 105))):
     fix(FIX.WARDROBE, (24, y, z)).set_editor_property("slot", i)
@@ -410,11 +460,7 @@ prop(KIND.VASE, (-150, -1050, 104))
 
 # Bar
 box("BarCounter", 900, 960, -1500, -1150, 0, 105, DARK)
-box("BarShelf", 1160, 1198, -1500, -1100, 0, 200, DARK)
-
-# Staff room
-box("StaffTable", -1300, -1120, 420, 500, 0, 75, DARK)
-box("Lockers", -1490, -1440, 250, 650, 0, 190, DARK)
+box("BarShelf", 1150, 1190, -1500, -1100, 0, 200, DARK)
 
 # Lounge and broom cupboard upstairs
 box("LoungeShelf", 830, 1160, -698, -660, UP, UP + 210, DARK)
@@ -462,12 +508,14 @@ for i in range(4):
     prop(KIND.WINE, (-40 + 150 * (i % 3), -1350 + 200 * (i // 3) + 60 * i, B0 + 205))
 
 # Signs, because the place is now big enough to get lost in
-for words, loc, yaw in (("KITCHEN", (-350, -138, 262), 90), ("STAIRS", (-1225, -138, 262), 90), ("STAFF", (-1210, 138, 262), -90), ("DINING ROOM", (130, -698, 262), 90), ("BACK STAIRS", (605, -698, 262), 90), ("BAR", (1000, -698, 262), 90),
-                        ("STAIRS", (-1225, -138, UP + 262), 90), ("LINEN", (-100, -138, UP + 262), 90), ("BACK STAIRS", (605, -170, UP + 262), 90), ("LOUNGE", (1000, -138, UP + 262), 90), ("BROOMS", (1075, 138, UP + 262), -90),
+for words, loc, yaw in (("KITCHEN", (-350, -138, 262), 90), ("STAIRS", (-1225, -138, 262), 90), ("MEDICAL BAY", (-1210, 138, 262), -90), ("DINING ROOM", (130, -698, 262), 90), ("BACK STAIRS", (605, -698, 262), 90),                         ("STAIRS", (-1225, -138, UP + 262), 90), ("LINEN", (-100, -138, UP + 262), 90), ("BACK STAIRS", (605, -170, UP + 262), 90), ("LOUNGE", (1000, -138, UP + 262), 90), ("BROOMS", (1075, 138, UP + 262), -90),
                         ("LAUNDRY", (-872, -430, B0 + 262), 180), ("BOILER ROOM", (-2, -60, B0 + 262), 180), ("CELLAR", (210, -698, B0 + 262), 90)):
     sign("Sign", words, loc, yaw, 24)
-box("ShutDoor", 185, 345, -138, -132, UP, UP + 235, DARK)
-sign("ShutSign", "DO NOT ENTER", (265, -130, UP + 170), 90, 20, (255, 60, 40))
+fix(FIX.SECRET_GATE, (265, -146, UP + 117), 90)
+# What was behind it all along: the Previous Manager's office, and where the money went
+box("ManagerDesk", 180, 360, -520, -460, UP, UP + 80, DARK)
+box("ManagerShelf", 112, 150, -690, -300, UP, UP + 200, DARK)
+sign("ShutSign", "DO NOT ENTER", (265, -134, UP + 262), 90, 20, (255, 60, 40))
 
 # ---- Decoration. Nothing here moves, and nothing blocks a doorway.
 GOLD = surface("Gold", (0.55, 0.36, 0.07), (0.45, 0.28, 0.05), 6, False, 0.35)
@@ -510,19 +558,21 @@ for i, x in enumerate((-480, -960, -1420)):
 for i, x in enumerate((-130, -600, -900)):
     painting(i + 3, x, -150, 1)
 painting(6, 360, -710, 1, 120, 90)
-painting(7, 800, -710, 1)
 for x, y in ((60, -660), (1160, -650), (1160, 660), (300, -600), (-1460, 110)):
     plant(x, y)
 deco("Cube", "LobbyRug", (680, 160, 1), (640, 330, 2), RUG)
 deco("Cube", "CorridorRunner", (-720, 0, 1), (1380, 120, 2), RUG)
 
 # A bookcase behind the desk, and shelves with towels in the laundry
-box("Bookcase", 25, 60, -600, -240, 0, 230, DARK)
+box("Bookcase", 25, 60, -600, -420, 0, 230, DARK)
+for i in range(9):
+    deco("Sphere", "Treasure", (200 + 45 * (i % 3), -600 + 40 * (i // 3), UP + 14), (60, 60, 40), GOLD)
+sign("ManagerNote", "THE HOTEL WAS NEVER HAUNTED. I JUST LOVE THE WORK.", (270, -697, UP + 200), 90, 13)
 for i in range(4):
-    deco("Cube", "Books_%d" % i, (64, -420, 45 + 52 * i), (14, 330, 34), BOOKS)
+    deco("Cube", "Books_%d" % i, (64, -510, 45 + 52 * i), (14, 160, 34), BOOKS)
 box("TowelShelf", -300, -180, 90, 138, B0, B0 + 120, DARK)
 for i in range(3):
-    deco("Cube", "Towels_%d" % i, (-280 + 40 * i, 114, B0 + 132), (34, 30, 24), LINEN)
+    prop(KIND.TOWEL, (-280 + 40 * i, 114, B0 + 130))
 
 # A chandelier over the lobby
 deco("Cylinder", "Chain", (600, 100, 300), (4, 4, 50), GOLD)
@@ -552,10 +602,12 @@ for x in (180, 520):
     lamp(x, 950, 270, 2600, 600)                          # locker room
 lamp(-400, -430, 260, 3000, 650, (0.75, 0.9, 1.0))      # kitchen
 lamp(-1150, -430, 230, 1200, 450)                         # west stairs
-lamp(-1210, 430, 260, 1800, 520)                          # staff room
+lamp(-1210, 430, 260, 3000, 560, (0.8, 1.0, 0.95))       # medical bay
+lamp(1430, 0, 270, 2200, 520, (0.7, 0.8, 1.0))            # porch
+lamp(265, -430, UP + 250, 1800, 480, (1.0, 0.8, 0.3))     # the secret office
 lamp(-450, -1150, 260, 2600, 750)                         # dining
 lamp(100, -1150, 260, 2600, 750)
-lamp(1000, -1150, 250, 2600, 650, (1.0, 0.45, 0.35))     # bar
+lamp(995, -1350, 250, 1200, 500, (1.0, 0.35, 0.25))      # bar
 lamp(605, -800, 260, 1500, 500)                           # back stairs
 for x in (-1250, -750, -250, 250, 750, 1100):
     lamp(x, 0, UP + 260, 1800, 520)

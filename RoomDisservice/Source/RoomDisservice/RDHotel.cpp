@@ -46,6 +46,22 @@ void ARDHotel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 	DOREPLIFETIME(ARDHotel, Rooms);
 	DOREPLIFETIME(ARDHotel, bBoilerDead);
 	DOREPLIFETIME(ARDHotel, Puddles);
+	DOREPLIFETIME(ARDHotel, Amenities);
+	DOREPLIFETIME(ARDHotel, Contract);
+	DOREPLIFETIME(ARDHotel, Goal);
+	DOREPLIFETIME(ARDHotel, BigNight);
+	DOREPLIFETIME(ARDHotel, Rating);
+	DOREPLIFETIME(ARDHotel, Meals);
+	DOREPLIFETIME(ARDHotel, CheapMeals);
+	DOREPLIFETIME(ARDHotel, Expected);
+	DOREPLIFETIME(ARDHotel, ReportNumber);
+	DOREPLIFETIME(ARDHotel, Awards);
+	DOREPLIFETIME(ARDHotel, Best);
+	DOREPLIFETIME(ARDHotel, Worst);
+	DOREPLIFETIME(ARDHotel, MeetingEnds);
+	DOREPLIFETIME(ARDHotel, MeetingNumber);
+	DOREPLIFETIME(ARDHotel, KeyPieces);
+	DOREPLIFETIME(ARDHotel, bSecretOpen);
 }
 
 ARDHotel* ARDHotel::Get(const UObject* Near)
@@ -56,7 +72,8 @@ ARDHotel* ARDHotel::Get(const UObject* Near)
 
 USoundBase* ARDHotel::Find(ERDNoise What)
 {
-	static const TCHAR* const Names[] = { TEXT("Scream"), TEXT("Throw"), TEXT("Grab"), TEXT("Thud"), TEXT("Glass"), TEXT("Bell"), TEXT("Splat"), TEXT("Cash"), TEXT("PowerDown"), TEXT("PowerUp"), TEXT("Click"), TEXT("Laugh"), TEXT("Moan"), TEXT("Wash"), TEXT("Angry"), TEXT("Drone"), TEXT("Mumble"), TEXT("Meow"), TEXT("Burst") };
+	static const TCHAR* const Names[] = { TEXT("Scream"), TEXT("Throw"), TEXT("Grab"), TEXT("Thud"), TEXT("Glass"), TEXT("Bell"), TEXT("Splat"), TEXT("Cash"), TEXT("PowerDown"), TEXT("PowerUp"), TEXT("Click"), TEXT("Laugh"), TEXT("Moan"), TEXT("Wash"), TEXT("Angry"), TEXT("Drone"), TEXT("Mumble"), TEXT("Meow"), TEXT("Burst"), TEXT("Creak"), TEXT("Honk"), TEXT("Boom"), TEXT("Quack"), TEXT("Gong"), TEXT("Hum"), TEXT("Hammer") };
+	static_assert(UE_ARRAY_COUNT(Names) == static_cast<int32>(ERDNoise::Count));
 	FString Name = Names[static_cast<int32>(What)];
 	if (What == ERDNoise::Scream)
 	{
@@ -123,7 +140,7 @@ void ARDHotel::BeginPlay()
 	Levels.SetNumZeroed(static_cast<int32>(ERDUpgrade::Count));
 	for (TActorIterator<ARDRoom> It(GetWorld()); It; ++It)
 	{
-		Rooms.Add(*It);
+		(It->IsAmenity() ? Amenities : Rooms).Add(*It);
 	}
 	for (TActorIterator<ARDGhost> It(GetWorld()); It; ++It)
 	{
@@ -135,12 +152,26 @@ void ARDHotel::BeginPlay()
 		{
 			Breakable.Add(*It);
 		}
+		if (It->Kind == ERDFixtureKind::Plank)
+		{
+			Planks.Add(*It);
+		}
 	}
 	Rooms.Sort([](const ARDRoom& A, const ARDRoom& B) { return A.GetNumber() < B.GetNumber(); });
+	Amenities.Sort([](const ARDRoom& A, const ARDRoom& B) { return A.GetNumber() < B.GetNumber(); });
 	Everybody.Sort([](const ARDGhost& A, const ARDGhost& B) { return static_cast<uint8>(A.Kind) < static_cast<uint8>(B.Kind); });
 	if (Everybody.Num() > 0)
 	{
+		BeginPlayStock();
 		LoadHotel();
+		if (FParse::Param(FCommandLine::Get(), TEXT("RoomTour")) || FParse::Param(FCommandLine::Get(), TEXT("RoomAll")))
+		{
+			for (int32 i = 0; i < Levels.Num(); ++i)
+			{
+				Levels[i] = static_cast<uint8>(Highest(static_cast<ERDUpgrade>(i)));
+			}
+			bSecretOpen = true;
+		}
 		Stalker = GetWorld()->SpawnActor<ARDStalker>();
 		FParse::Value(FCommandLine::Get(), TEXT("RoomMoney="), Money);
 		float Speed = 1.0f;
@@ -157,12 +188,12 @@ void ARDHotel::BeginPlay()
 bool ARDHotel::IsOffLimits(const FVector& Where) const
 {
 	const bool bLobbyFloor = Where.Z > -60.0 && Where.Z < 330.0;
-	const bool bLocker = bLobbyFloor && Where.Y > 712.0;
+	const bool bLocker = bLobbyFloor && Where.Y > 712.0 && Where.X < 705.0;
 	if (!IsLobby())
 	{
 		return bLocker;
 	}
-	return !bLobbyFloor || (!bLocker && (Where.X < 5.0 || Where.Y < -705.0));
+	return !bLobbyFloor || (!bLocker && (Where.X < 5.0 || Where.Y < -705.0 || Where.Y > 712.0));
 }
 
 void ARDHotel::ShooStragglers()
@@ -216,16 +247,25 @@ void ARDHotel::NewOwners()
 		Night = 0;
 		Money = 0;
 		Levels.Init(0, static_cast<int32>(ERDUpgrade::Count));
+		Rating = 2.5f;
+		Meals = 4;
+		CheapMeals = 0;
+		Deliveries.Reset();
+		Expected = 0;
+		PutBulbs(4, 0);
 	}
 }
 
 ARDRoom* ARDHotel::RoomAt(const FVector& Point) const
 {
-	for (ARDRoom* Room : Rooms)
+	for (const TArray<TObjectPtr<ARDRoom>>* Each : { &Rooms, &Amenities })
 	{
-		if (Room && Room->Contains(Point))
+		for (ARDRoom* Room : *Each)
 		{
-			return Room;
+			if (Room && Room->Contains(Point))
+			{
+				return Room;
+			}
 		}
 	}
 	return nullptr;
@@ -256,6 +296,10 @@ void ARDHotel::StartPhase(ERDPhase NewPhase)
 	case ERDPhase::Lobby:
 		NewOwners();
 		PhaseEnds = 0.0f;
+		MeetingEnds = 0.0f;
+		BigNight = ERDBigNight::None;
+		Contract = ERDContract::None;
+		Goal = ERDGoal::None;
 		for (ARDGhost* Guest : Guests)
 		{
 			Guest->LeaveHotel();
@@ -264,6 +308,10 @@ void ARDHotel::StartPhase(ERDPhase NewPhase)
 		for (int32 i = 0; i < Rooms.Num(); ++i)
 		{
 			Rooms[i]->SetClosed(i >= RoomsOpen());
+		}
+		for (ARDRoom* Each : Amenities)
+		{
+			Each->SetClosed(!OpenAmenities().Contains(Each));
 		}
 		for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
 		{
@@ -286,11 +334,16 @@ void ARDHotel::StartPhase(ERDPhase NewPhase)
 		}
 		++Night;
 		Twist = Night < 2 ? ERDTwist::None : static_cast<ERDTwist>(FMath::RandRange(1, static_cast<int32>(ERDTwist::Count) - 1));
+		PrepareNight();
 		SaveHotel(Night);
 		TakeBookings();
 		ResetHotel();
+		if (Contract == ERDContract::LightsOut)
+		{
+			SetPower(false, nullptr);
+		}
 		PhaseEnds = Now + PrepTime;
-		Say(Twist == ERDTwist::None ? FString::Printf(TEXT("Night %d. Get the rooms ready!"), Night) : FString::Printf(TEXT("Night %d. %s"), Night, *TwistText(Twist)));
+		Say(BigNight == ERDBigNight::Wedding ? FString::Printf(TEXT("Night %d. A WEDDING! The groom has cold feet. Find him, and please the bride."), Night) : BigNight == ERDBigNight::Vip ? FString::Printf(TEXT("Night %d. A VIP is coming. Impatient, rude and very, very rich."), Night) : Twist == ERDTwist::None ? FString::Printf(TEXT("Night %d. Get the rooms ready!"), Night) : FString::Printf(TEXT("Night %d. %s"), Night, *TwistText(Twist)));
 		break;
 	case ERDPhase::Night:
 		PhaseEnds = Now + NightTime;
@@ -309,7 +362,9 @@ void ARDHotel::StartPhase(ERDPhase NewPhase)
 		Say(TEXT("The doors are open. Good luck."));
 		break;
 	case ERDPhase::Morning:
-		PhaseEnds = Now + MorningTime;
+		// No clock in the morning. Only robots need one.
+		PhaseEnds = FParse::Param(FCommandLine::Get(), TEXT("RoomBot")) || FString(FCommandLine::Get()).Contains(TEXT("RoomSpeed=")) ? Now + RobotMorning : 0.0f;
+		MeetingEnds = 0.0f;
 		for (ARDPlayer* Who : Staff())
 		{
 			EndPossession(Who, false);
@@ -347,6 +402,26 @@ void ARDHotel::SaveHotel(int32 NextNight) const
 	Saved->Night = NextNight;
 	Saved->Money = Money;
 	Saved->Levels = Levels;
+	Saved->Bulbs = 0;
+	Saved->CheapBulbs = 0;
+	Saved->Meals = Meals;
+	Saved->CheapMeals = CheapMeals;
+	for (TActorIterator<ARDProp> It(GetWorld()); It; ++It)
+	{
+		// Whatever is still in the porch counts as delivered.
+		if (It->Kind == ERDPropKind::Bulb && !It->IsActorBeingDestroyed()) { ++(It->bCheap ? Saved->CheapBulbs : Saved->Bulbs); }
+		if (It->Kind == ERDPropKind::Groceries && !It->IsActorBeingDestroyed()) { (It->bCheap ? Saved->CheapMeals : Saved->Meals) += 3; }
+	}
+	for (const FDelivery& Each : Deliveries)
+	{
+		if (Each.What == ERDGoods::Bulbs) { Saved->Bulbs += 3; }
+		if (Each.What == ERDGoods::CheapBulbs) { Saved->CheapBulbs += 3; }
+		if (Each.What == ERDGoods::Food) { Saved->Meals += 3; }
+		if (Each.What == ERDGoods::CheapFood) { Saved->CheapMeals += 3; }
+	}
+	Saved->Rating = Rating;
+	Saved->KeyPieces = KeyPieces;
+	Saved->bSecretOpen = bSecretOpen;
 	if (!UGameplayStatics::SaveGameToSlot(Saved, SaveSlot, 0))
 	{
 		UE_LOG(LogRoom, Warning, TEXT("Could not save the hotel"));
@@ -367,17 +442,26 @@ void ARDHotel::LoadHotel()
 	{
 		Levels[i] = FMath::Min<uint8>(Saved->Levels[i], Highest(static_cast<ERDUpgrade>(i)));
 	}
+	Meals = FMath::Clamp(Saved->Meals, 0, 99);
+	CheapMeals = FMath::Clamp(Saved->CheapMeals, 0, 99);
+	Rating = FMath::Clamp(Saved->Rating, 1.0f, 5.0f);
+	KeyPieces = FMath::Clamp(Saved->KeyPieces, 0, KeysNeeded);
+	bSecretOpen = Saved->bSecretOpen;
+	PutBulbs(FMath::Clamp(Saved->Bulbs, 0, 30), FMath::Clamp(Saved->CheapBulbs, 0, 30));
 	UE_LOG(LogRoom, Display, TEXT("Loaded hotel: night %d, $%d"), Saved->Night, Money);
 }
 
 int32 ARDHotel::GuestsTonight() const
 {
-	return FMath::Min(Everybody.Num(), 3 + (StaffCount() >= 4) + (StaffCount() >= 6) + Level(ERDUpgrade::Rooms));
+	// A bigger hotel means more guests. When the bedrooms are full, the rest sleep in the gym and the spa.
+	const int32 Beds = RoomsOpen() + (Level(ERDUpgrade::Gym) > 0) + (Level(ERDUpgrade::Spa) > 0);
+	const int32 Coming = 3 + (StaffCount() >= 4) + (StaffCount() >= 6) + Level(ERDUpgrade::Rooms) + OpenAmenities().Num() + (Contract == ERDContract::FullHouse ? 2 : 0);
+	return FMath::Min3(Everybody.Num(), Coming, Beds);
 }
 
 int32 ARDHotel::RoomsOpen() const
 {
-	return FMath::Clamp(4 + 2 * Level(ERDUpgrade::Rooms), GuestsTonight() + 1, Rooms.Num());
+	return FMath::Clamp(4 + 2 * Level(ERDUpgrade::Rooms) + (StaffCount() >= 4) + (StaffCount() >= 6), 1, FMath::Max(1, Rooms.Num()));
 }
 
 void ARDHotel::TakeBookings()
@@ -398,23 +482,53 @@ void ARDHotel::FillBookings()
 			Free.Add(Rooms[i]);
 		}
 	}
+	for (ARDRoom* Each : Amenities)
+	{
+		Each->SetClosed(!OpenAmenities().Contains(Each));
+	}
 	// The first night is always the same, so it can be learned. After that, anything goes.
 	TArray<ERDWant> Wishes = { ERDWant::RedWalls, ERDWant::BlueWalls, ERDWant::GreenWalls, ERDWant::Dark, ERDWant::Cold };
-	TArray<ERDGuestKind> Kinds = { ERDGuestKind::Bride, ERDGuestKind::Miner, ERDGuestKind::Colonel, ERDGuestKind::Diva, ERDGuestKind::Chef };
+	const TArray<ERDWant> AllWishes = Wishes;
+	TArray<ERDGuestKind> Kinds;
+	for (int32 i = 0; i < static_cast<int32>(ERDGuestKind::Groom); ++i)
+	{
+		Kinds.Add(static_cast<ERDGuestKind>(i));
+	}
 	for (const ARDGhost* Guest : Guests)
 	{
 		Free.Remove(Guest->GetRoom());
 		Wishes.Remove(Guest->FirstWish());
 		Kinds.Remove(Guest->GetKind());
 	}
-	while (Guests.Num() < GuestsTonight() && !Free.IsEmpty() && !Wishes.IsEmpty())
+	while (Guests.Num() < GuestsTonight() && !Kinds.IsEmpty())
 	{
+		if (Free.IsEmpty())
+		{
+			for (ARDRoom* Each : OpenAmenities())
+			{
+				// Nobody sleeps in the bar. Not on purpose.
+				if (Each->GetNumber() != ARDRoom::BarNumber && !Guests.ContainsByPredicate([Each](const ARDGhost* Guest) { return Guest->GetRoom() == Each; }))
+				{
+					Free.Add(Each);
+				}
+			}
+			if (Free.IsEmpty())
+			{
+				break;
+			}
+		}
+		if (Wishes.IsEmpty())
+		{
+			Wishes = AllWishes;
+		}
 		ARDGhost* Guest = Everybody[Guests.Num()];
 		const int32 RoomPick = Night == 1 ? 0 : FMath::RandRange(0, Free.Num() - 1);
 		const int32 WishPick = FMath::RandRange(0, Wishes.Num() - 1);
 		const int32 KindPick = FMath::RandRange(0, Kinds.Num() - 1);
-		Guest->BecomeKind(Night == 1 ? Guest->UsualKind() : Kinds[KindPick]);
-		Guest->Book(Free[RoomPick], Night == 1 ? ERDWant::None : Wishes[WishPick]);
+		const bool bWedding = BigNight == ERDBigNight::Wedding;
+		Guest->BecomeKind(bWedding && Guests.Num() == 0 ? ERDGuestKind::Bride : bWedding && Guests.Num() == 1 ? ERDGuestKind::Groom : Night == 1 && static_cast<int32>(Guest->UsualKind()) < 5 ? Guest->UsualKind() : Kinds[KindPick]);
+		Guest->SetVip(BigNight == ERDBigNight::Vip && Guests.Num() == 0);
+		Guest->Book(Free[RoomPick], Night == 1 && Guests.Num() < 5 ? ERDWant::None : Wishes[WishPick]);
 		Free.RemoveAt(RoomPick);
 		Wishes.Remove(Guest->FirstWish());
 		Kinds.Remove(Guest->GetKind());
@@ -433,6 +547,14 @@ void ARDHotel::ResetHotel()
 	{
 		Room->Tidy();
 	}
+	for (ARDRoom* Room : Amenities)
+	{
+		Room->Tidy();
+	}
+	for (ARDFixture* Plank : Planks)
+	{
+		Plank->Repair();
+	}
 	// There is always something wrong with this place.
 	if (Rooms.Num() > 0)
 	{
@@ -446,8 +568,9 @@ void ARDHotel::ResetHotel()
 	}
 	for (TActorIterator<ARDProp> It(GetWorld()); It; ++It)
 	{
-		It->SendHome();
+		It->TidyAway();
 	}
+	ShelveBulbs();
 }
 
 void ARDHotel::RingBell(ARDPlayer* By)
@@ -494,8 +617,11 @@ FString ARDHotel::UpgradeText(ERDUpgrade What)
 	case ERDUpgrade::Coffee: return TEXT("strong coffee, everybody runs faster");
 	case ERDUpgrade::Pillows: return TEXT("nicer pillows, guests wait longer");
 	case ERDUpgrade::Generator: return TEXT("generator, the power comes back by itself");
-	case ERDUpgrade::Gym: return TEXT("gym pass, everybody throws harder");
+	case ERDUpgrade::Gym: return TEXT("gym, one more guest, everybody throws harder");
 	case ERDUpgrade::Rooms: return TEXT("two more rooms, one more guest");
+	case ERDUpgrade::Spa: return TEXT("spa in the basement, one more guest");
+	case ERDUpgrade::Bar: return TEXT("bar, one more guest, drinks tip double");
+	case ERDUpgrade::Cameras: return TEXT("security cameras, with a screen at reception");
 	default: return TEXT("ghost glasses, possessed eyes glow more often");
 	}
 }
@@ -504,19 +630,26 @@ int32 ARDHotel::GetRent() const
 {
 	const float Crowd = 0.5f + 0.17f * (FMath::Min(StaffCount(), 8) - 1);
 	const int32 When = FMath::Max(1, ShownNight());
-	return FMath::RoundToInt((40 + 40 * When + 8 * When * When) * Crowd / 5.0f) * 5;
+	return FMath::RoundToInt((175.0f + 25.0f * When + 0.5f * When * When) * Crowd / 5.0f) * 5;
 }
 
 int32 ARDHotel::Price(ERDUpgrade What) const
 {
-	static const int32 Base[] = { 80, 80, 120, 60, 70, 150 };
-	return Base[static_cast<int32>(What)] * (Level(What) + 1);
+	static const int32 Base[] = { 400, 400, 500, 600, 400, 900, 700, 800, 450 };
+	static_assert(UE_ARRAY_COUNT(Base) == static_cast<int32>(ERDUpgrade::Count));
+	// Small teams earn less, so they pay less.
+	const float Crowd = StaffCount() == 1 ? 0.55f : StaffCount() == 2 ? 0.7f : StaffCount() == 3 ? 0.85f : 1.0f;
+	return FMath::RoundToInt(Base[static_cast<int32>(What)] * (1.0f + 0.5f * Level(What)) * Crowd / 10.0f) * 10;
 }
 
 void ARDHotel::Buy(ERDUpgrade What, ARDPlayer* Who)
 {
 	const int32 Cost = Price(What);
-	if (Level(What) >= Highest(What))
+	if (IsBankrupt())
+	{
+		Say(TEXT("The bank has taken the computer's credit card"));
+	}
+	else if (Level(What) >= Highest(What))
 	{
 		Say(TEXT("That is as good as it gets here"));
 	}
@@ -530,6 +663,10 @@ void ARDHotel::Buy(ERDUpgrade What, ARDPlayer* Who)
 		++Levels[static_cast<int32>(What)];
 		Noise(this, ERDNoise::Cash, Who ? Who->GetActorLocation() : FVector::ZeroVector);
 		Say(FString::Printf(TEXT("%s bought: %s"), Who ? *Who->StaffName() : TEXT("Someone"), *UpgradeText(What)));
+		for (ARDRoom* Each : Amenities)
+		{
+			Each->SetClosed(!OpenAmenities().Contains(Each));
+		}
 		if (IsLobby())
 		{
 			// People may stop playing right after shopping.
@@ -552,6 +689,7 @@ void ARDHotel::Deed(ERDDeed What, ARDPlayer* Who)
 		return;
 	}
 	++Tallies.FindOrAdd(Who).Count[static_cast<int32>(What)];
+	Throws += What == ERDDeed::ThrewColleague;
 	if (Who->TrySecretJob(What))
 	{
 		Money -= 30;
@@ -563,7 +701,7 @@ void ARDHotel::Deed(ERDDeed What, ARDPlayer* Who)
 
 void ARDHotel::SetPower(bool bOn, ARDPlayer* Who)
 {
-	if (bPower == bOn)
+	if (bPower == bOn || (bOn && Contract == ERDContract::LightsOut && (Phase == ERDPhase::Prep || Phase == ERDPhase::Night)))
 	{
 		return;
 	}
@@ -651,8 +789,8 @@ bool ARDHotel::Possess(ARDGhost* Ghost)
 {
 	TArray<ARDPlayer*> Free = Staff();
 	Free.RemoveAll([](const ARDPlayer* Who) { return Who->IsPossessed(); });
-	// Only one at a time while the staff is small.
-	if (Free.IsEmpty() || Staff().Num() - Free.Num() >= FMath::Max(1, Staff().Num() / 3))
+	// The normal ones must always outnumber them.
+	if (Free.IsEmpty() || Staff().Num() - Free.Num() >= MaxPossessed())
 	{
 		return false;
 	}
@@ -697,14 +835,24 @@ void ARDHotel::WriteReviews()
 {
 	Reviews.Reset();
 	const int32 Made = Money - MoneyAtDusk;
-	const int32 Stars = FMath::Clamp(1 + Made / 90, 1, 5);
 	const int32 Rent = GetRent();
+	const int32 Stars = FMath::Clamp(FMath::RoundToInt(1.0f + 1.7f * FMath::Max(0, Made) / FMath::Max(1, Rent)) - (Tantrums > 1) - (Deaths > 1), 1, 5);
+	Rating = FMath::Clamp(Rating + 0.35f * (Stars - Rating), 1.0f, 5.0f);
+	const bool bGoal = IsGoalMet();
+	if (bGoal)
+	{
+		Money += GoalReward();
+	}
 	Money -= Rent;
 	bBankrupt = Money < 0;
 	Reviews.Add(bBankrupt
 		? FString::Printf(TEXT("You could not pay the $%d rent. BANKRUPT after %d %s! New owners start again tomorrow."), Rent, Night, Night == 1 ? TEXT("night") : TEXT("nights"))
 		: FString::Printf(TEXT("Night %d: %d out of 5 stars. You made $%d and paid $%d rent. Spend the rest in the lobby!"), Night, Stars, Made, Rent));
 
+	if (Goal != ERDGoal::None)
+	{
+		Reviews.Add(FString::Printf(TEXT("Tonight's goal, \"%s\": %s"), *GoalText(), bGoal ? *FString::Printf(TEXT("done! Bonus $%d"), GoalReward()) : TEXT("not this time")));
+	}
 	struct FLine { ERDDeed What; int32 AtLeast; const TCHAR* Text; };
 	static const FLine Lines[] =
 	{
@@ -720,7 +868,7 @@ void ARDHotel::WriteReviews()
 	};
 	for (const FLine& Each : Lines)
 	{
-		ARDPlayer* Worst = nullptr;
+		ARDPlayer* Guilty = nullptr;
 		int32 Most = Each.AtLeast - 1;
 		for (const auto& Pair : Tallies)
 		{
@@ -728,18 +876,20 @@ void ARDHotel::WriteReviews()
 			if (Pair.Key.IsValid() && Count > Most)
 			{
 				Most = Count;
-				Worst = Pair.Key.Get();
+				Guilty = Pair.Key.Get();
 			}
 		}
-		if (Worst && Reviews.Num() < 5)
+		if (Guilty && Reviews.Num() < 6)
 		{
-			Reviews.Add(FString::Printf(TEXT("%s"), *FString(Each.Text).Replace(TEXT("%s"), *Worst->StaffName())));
+			Reviews.Add(FString::Printf(TEXT("%s"), *FString(Each.Text).Replace(TEXT("%s"), *Guilty->StaffName())));
 		}
 	}
-	if (Reviews.Num() == 1)
+	if (Reviews.Num() <= 1 + (Goal != ERDGoal::None))
 	{
 		Reviews.Add(TEXT("\"Nothing happened. I have had livelier nights in my own grave.\""));
 	}
+	GiveAwards();
+	++ReportNumber;
 }
 
 void ARDHotel::PlayMusic(float DeltaSeconds)
@@ -764,6 +914,7 @@ void ARDHotel::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	TickExtras();
 	if (GetWorld()->GetTimeSeconds() > NextShoo)
 	{
 		ShooStragglers();
@@ -821,7 +972,7 @@ void ARDHotel::Tick(float DeltaSeconds)
 	{
 		SetPower(true, nullptr);
 	}
-	if (TimeLeft() <= 0.0f)
+	if (TimeLeft() <= 0.0f && PhaseEnds > 0.0f)
 	{
 		StartPhase(Phase == ERDPhase::Prep ? ERDPhase::Night : Phase == ERDPhase::Night ? ERDPhase::Morning : ERDPhase::Lobby);
 	}

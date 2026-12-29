@@ -1,5 +1,6 @@
 #include "RDGhost.h"
 #include "RDControls.h"
+#include "RDFixture.h"
 #include "RDGrabbable.h"
 #include "RDHotel.h"
 #include "RDPlayer.h"
@@ -22,6 +23,7 @@ ARDGhost::ARDGhost()
 	SetNetUpdateFrequency(30.0f);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Basic(TEXT("/Engine/BasicShapes/BasicShapeMaterial"));
@@ -71,6 +73,46 @@ ARDGhost::ARDGhost()
 	ChefParts.Add(Part(TEXT("LeftWhisker"), Sphere.Object, FVector(27, -9, 158), FVector(0.08, 0.2, 0.07), Whiskers, true));
 	ChefParts.Add(Part(TEXT("RightWhisker"), Sphere.Object, FVector(27, 9, 158), FVector(0.08, 0.2, 0.07), Whiskers, true));
 	ChefParts.Add(Part(TEXT("Scarf"), Cylinder.Object, FVector(0, 0, 140), FVector(0.42, 0.42, 0.09), FLinearColor(0.6f, 0.04f, 0.03f), true));
+
+	auto Wear = [this](ERDGuestKind Who, const TCHAR* Name, UStaticMesh* Shape, const FVector& At, const FVector& Size, const FLinearColor& Colour, const FRotator& Turn = FRotator::ZeroRotator)
+	{
+		UStaticMeshComponent* Piece = Part(Name, Shape, At, Size, Colour, true);
+		Piece->SetRelativeRotation(Turn);
+		Costume.Add(Piece);
+		CostumeOf.Add(Who);
+	};
+	const FLinearColor Night(0.012f, 0.01f, 0.016f);
+	const FLinearColor Blood(0.45f, 0.01f, 0.02f);
+	const FLinearColor Gold(0.8f, 0.5f, 0.05f);
+	const FLinearColor Grey(0.35f, 0.35f, 0.37f);
+	Wear(ERDGuestKind::Vampire, TEXT("Cape"), Cone.Object, FVector(-16, 0, 92), FVector(1.05, 1.15, 1.5), Night);
+	Wear(ERDGuestKind::Vampire, TEXT("CapeCollar"), Cube.Object, FVector(-20, 0, 150), FVector(0.06, 0.75, 0.42), Blood, FRotator(12, 0, 0));
+	Wear(ERDGuestKind::Vampire, TEXT("Slick"), Sphere.Object, FVector(-6, 0, 180), FVector(0.56, 0.58, 0.48), Night);
+	Wear(ERDGuestKind::Vampire, TEXT("LeftFang"), Cone.Object, FVector(30, -5, 143), FVector(0.04, 0.04, 0.09), White, FRotator(180, 0, 0));
+	Wear(ERDGuestKind::Vampire, TEXT("RightFang"), Cone.Object, FVector(30, 5, 143), FVector(0.04, 0.04, 0.09), White, FRotator(180, 0, 0));
+	Wear(ERDGuestKind::Pirate, TEXT("Tricorn"), Sphere.Object, FVector(0, 0, 192), FVector(0.95, 1.05, 0.16), Night);
+	Wear(ERDGuestKind::Pirate, TEXT("Crown"), Sphere.Object, FVector(-2, 0, 199), FVector(0.52, 0.52, 0.42), Night);
+	Wear(ERDGuestKind::Pirate, TEXT("Skull"), Sphere.Object, FVector(25, 0, 205), FVector(0.08, 0.13, 0.13), White);
+	Wear(ERDGuestKind::Pirate, TEXT("Patch"), Sphere.Object, FVector(25, -10, 173), FVector(0.10, 0.20, 0.20), Night);
+	Wear(ERDGuestKind::Pirate, TEXT("RedBeard"), Cone.Object, FVector(17, 0, 130), FVector(0.42, 0.42, 0.42), FLinearColor(0.5f, 0.1f, 0.01f));
+	Wear(ERDGuestKind::Librarian, TEXT("GreyBun"), Sphere.Object, FVector(-8, 0, 205), FVector(0.30, 0.30, 0.30), Grey);
+	Wear(ERDGuestKind::Librarian, TEXT("GreyHair"), Sphere.Object, FVector(-6, 0, 178), FVector(0.58, 0.60, 0.52), Grey);
+	Wear(ERDGuestKind::Librarian, TEXT("LeftLens"), Cylinder.Object, FVector(26, -11, 172), FVector(0.24, 0.24, 0.02), Gold, FRotator(90, 0, 0));
+	Wear(ERDGuestKind::Librarian, TEXT("RightLens"), Cylinder.Object, FVector(26, 11, 172), FVector(0.24, 0.24, 0.02), Gold, FRotator(90, 0, 0));
+	Wear(ERDGuestKind::Librarian, TEXT("Book"), Cube.Object, FVector(42, 14, 108), FVector(0.10, 0.34, 0.44), FLinearColor(0.12f, 0.03f, 0.25f), FRotator(-15, 0, 0));
+	Wear(ERDGuestKind::Jester, TEXT("LeftHorn"), Cone.Object, FVector(-2, -30, 200), FVector(0.36, 0.36, 0.62), FLinearColor(0.6f, 0.02f, 0.04f), FRotator(0, 0, -48));
+	Wear(ERDGuestKind::Jester, TEXT("RightHorn"), Cone.Object, FVector(-2, 30, 200), FVector(0.36, 0.36, 0.62), FLinearColor(0.02f, 0.12f, 0.5f), FRotator(0, 0, 48));
+	Wear(ERDGuestKind::Jester, TEXT("LeftBell"), Sphere.Object, FVector(-2, -55, 222), FVector(0.13), Gold);
+	Wear(ERDGuestKind::Jester, TEXT("RightBell"), Sphere.Object, FVector(-2, 55, 222), FVector(0.13), Gold);
+	Wear(ERDGuestKind::Jester, TEXT("RedNose"), Sphere.Object, FVector(29, 0, 162), FVector(0.12), FLinearColor(0.8f, 0.02f, 0.02f));
+	Wear(ERDGuestKind::Magician, TEXT("Brim"), Cylinder.Object, FVector(0, 0, 190), FVector(0.85, 0.85, 0.03), Night);
+	Wear(ERDGuestKind::Magician, TEXT("TopHat"), Cylinder.Object, FVector(0, 0, 217), FVector(0.50, 0.50, 0.54), Night);
+	Wear(ERDGuestKind::Magician, TEXT("Ribbon"), Cylinder.Object, FVector(0, 0, 198), FVector(0.52, 0.52, 0.09), FLinearColor(0.3f, 0.02f, 0.5f));
+	Wear(ERDGuestKind::Magician, TEXT("Wand"), Cylinder.Object, FVector(45, 45, 118), FVector(0.04, 0.04, 0.55), White, FRotator(-35, 0, 0));
+	Wear(ERDGuestKind::Groom, TEXT("Hair2"), Sphere.Object, FVector(-6, 0, 179), FVector(0.57, 0.59, 0.50), FLinearColor(0.12f, 0.05f, 0.02f));
+	Wear(ERDGuestKind::Groom, TEXT("BowLeft"), Cone.Object, FVector(20, -9, 138), FVector(0.16, 0.10, 0.18), Night, FRotator(0, 0, 90));
+	Wear(ERDGuestKind::Groom, TEXT("BowRight"), Cone.Object, FVector(20, 9, 138), FVector(0.16, 0.10, 0.18), Night, FRotator(0, 0, -90));
+	Wear(ERDGuestKind::Groom, TEXT("Flower"), Sphere.Object, FVector(24, -17, 118), FVector(0.12), White);
 }
 
 UStaticMeshComponent* ARDGhost::Part(const TCHAR* Name, UStaticMesh* Shape, const FVector& At, const FVector& Size, const FLinearColor& Colour, bool bSolid)
@@ -98,6 +140,8 @@ void ARDGhost::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 	DOREPLIFETIME(ARDGhost, Booking);
 	DOREPLIFETIME(ARDGhost, WantEnds);
 	DOREPLIFETIME(ARDGhost, Progress);
+	DOREPLIFETIME(ARDGhost, Venue);
+	DOREPLIFETIME(ARDGhost, bVip);
 }
 
 void ARDGhost::BeginPlay()
@@ -119,6 +163,7 @@ void ARDGhost::BeginPlay()
 void ARDGhost::DressUp()
 {
 	ShownKind = Kind;
+	for (int32 i = 0; i < Costume.Num(); ++i) { Costume[i]->SetVisibility(Kind == CostumeOf[i]); }
 	for (UStaticMeshComponent* Piece : BrideParts) { Piece->SetVisibility(Kind == ERDGuestKind::Bride); }
 	for (UStaticMeshComponent* Piece : MinerParts) { Piece->SetVisibility(Kind == ERDGuestKind::Miner); }
 	for (UStaticMeshComponent* Piece : ColonelParts) { Piece->SetVisibility(Kind == ERDGuestKind::Colonel); }
@@ -128,7 +173,8 @@ void ARDGhost::DressUp()
 
 FString ARDGhost::GuestName() const
 {
-	return Kind == ERDGuestKind::Bride ? TEXT("The Bride") : Kind == ERDGuestKind::Miner ? TEXT("The Miner") : Kind == ERDGuestKind::Diva ? TEXT("The Diva") : Kind == ERDGuestKind::Chef ? TEXT("The Chef") : TEXT("The Colonel");
+	static const TCHAR* const Names[] = { TEXT("Bride"), TEXT("Miner"), TEXT("Colonel"), TEXT("Diva"), TEXT("Chef"), TEXT("Vampire"), TEXT("Pirate"), TEXT("Librarian"), TEXT("Jester"), TEXT("Magician"), TEXT("Groom") };
+	return FString(bVip ? TEXT("VIP ") : TEXT("The ")) + Names[static_cast<int32>(Kind)];
 }
 
 bool ARDGhost::IsRoomReady() const
@@ -160,7 +206,7 @@ ERDWant ARDGhost::FirstWish() const
 	{
 		return Booking;
 	}
-	return Kind == ERDGuestKind::Bride ? ERDWant::RedWalls : Kind == ERDGuestKind::Miner ? ERDWant::Dark : Kind == ERDGuestKind::Diva ? ERDWant::GreenWalls : Kind == ERDGuestKind::Chef ? ERDWant::Cold : ERDWant::BlueWalls;
+	return Kind == ERDGuestKind::Bride ? ERDWant::RedWalls : Kind == ERDGuestKind::Miner ? ERDWant::Dark : Kind == ERDGuestKind::Diva ? ERDWant::GreenWalls : Kind == ERDGuestKind::Chef ? ERDWant::Cold : Kind == ERDGuestKind::Vampire ? ERDWant::Dark : Kind == ERDGuestKind::Jester ? ERDWant::RedWalls : Kind == ERDGuestKind::Librarian ? ERDWant::GreenWalls : ERDWant::BlueWalls;
 }
 
 FString ARDGhost::WantText(ERDWant What)
@@ -187,6 +233,8 @@ FString ARDGhost::WantText(ERDWant What)
 	case ERDWant::Choir: return TEXT("wants a screaming duet");
 	case ERDWant::Cat: return TEXT("wants their cat back");
 	case ERDWant::Wine: return TEXT("wants wine from the cellar");
+	case ERDWant::Towel: return TEXT("wants a clean towel");
+	case ERDWant::Dumbbell: return TEXT("wants a dumbbell");
 	default: return TEXT("is happy");
 	}
 }
@@ -206,7 +254,7 @@ FString ARDGhost::WantHint(ERDWant What)
 	case ERDWant::Scream: return FString::Printf(TEXT("Press %s to scream%s. Three times!"), *URDControls::Name(ERDButton::Scream), URDControls::Me().bMic ? TEXT(", or shout into your microphone") : TEXT(""));
 	case ERDWant::Head: return TEXT("It has rolled off somewhere. Listen for the mumbling.");
 	case ERDWant::Luggage: return TEXT("The purple cases by the front door. They will not come quietly.");
-	case ERDWant::Dinner: return TEXT("Use the cooker in the kitchen, then bring the plate here.");
+	case ERDWant::Dinner: return TEXT("Use the cooker in the kitchen, then bring the plate here. No food? Order some at reception.");
 	case ERDWant::Dance: return FString::Printf(TEXT("Dance! Jump with %s, right here. With friends, two of you must dance."), *URDControls::Name(ERDButton::Jump));
 	case ERDWant::Story: return TEXT("Stand still in the room until the story is over. No screaming.");
 	case ERDWant::Hide: return TEXT("Found them! Get closer.");
@@ -215,6 +263,8 @@ FString ARDGhost::WantHint(ERDWant What)
 	case ERDWant::Choir: return FString::Printf(TEXT("Two of you, screaming at the same time. Press %s together."), *URDControls::Name(ERDButton::Scream));
 	case ERDWant::Cat: return TEXT("It is somewhere in the hotel. Listen for the meowing.");
 	case ERDWant::Wine: return TEXT("The cellar is at the bottom of the back stairs. Bottles break if you throw them hard.");
+	case ERDWant::Towel: return TEXT("Clean towels are in the laundry, in the basement.");
+	case ERDWant::Dumbbell: return TEXT("There are dumbbells in the gym. Lift with your knees.");
 	default: return FString();
 	}
 }
@@ -223,7 +273,7 @@ FString ARDGhost::Speech() const
 {
 	switch (State)
 	{
-	case ERDGuestState::AtDesk: return TEXT("Hello? I have a booking. I have been dead for hours.");
+	case ERDGuestState::AtDesk: return bVip ? TEXT("Do you know who I AM? I was somebody!") : Kind == ERDGuestKind::Pirate ? TEXT("Arr. A room, and no questions about the parrot.") : Kind == ERDGuestKind::Vampire ? TEXT("May I come in? You have to say yes.") : Kind == ERDGuestKind::Librarian ? TEXT("I have been queueing. QUIETLY.") : TEXT("Hello? I have a booking. I have been dead for hours.");
 	case ERDGuestState::Settling: return TEXT("I shall find my own way.");
 	case ERDGuestState::Content: return TEXT("Mmm. Acceptable.");
 	case ERDGuestState::Tantrum: return TEXT("THIS IS THE WORST HOTEL I HAVE EVER HAUNTED!");
@@ -251,6 +301,8 @@ FString ARDGhost::Speech() const
 	case ERDWant::Choir: return Kind == ERDGuestKind::Diva ? TEXT("A duet, darlings! Scream it TOGETHER!") : TEXT("One scream is nice. Two at once is music.");
 	case ERDWant::Cat: return TEXT("Where is my cat? He is black, he is rude and he is dead.");
 	case ERDWant::Wine: return Kind == ERDGuestKind::Miner ? TEXT("Bring me a bottle from down below. Mind the props.") : TEXT("Red wine. It goes straight through me.");
+	case ERDWant::Towel: return Venue ? TEXT("I am dripping everywhere. TOWEL.") : TEXT("This towel was used by somebody living. Another.");
+	case ERDWant::Dumbbell: return TEXT("I am wasting away. Bring me something heavy.");
 	case ERDWant::Dinner: return Kind == ERDGuestKind::Chef ? TEXT("Cook me something. I WILL be judging it.") : TEXT("I am starving. I have been starving since 1893.");
 	default: return FString();
 	}
@@ -275,6 +327,7 @@ void ARDGhost::Arrive(float Delay)
 	WantsDone = 0;
 	Want = ERDWant::None;
 	LastWant = ERDWant::None;
+	Venue = nullptr;
 	SetActorLocation(Door);
 	Target = Door;
 	SetState(ERDGuestState::Away);
@@ -284,6 +337,7 @@ void ARDGhost::LeaveHotel()
 {
 	ArriveDelay = -1.0f;
 	Want = ERDWant::None;
+	Venue = nullptr;
 	Target = Door;
 	SetState(ERDGuestState::Away);
 }
@@ -300,7 +354,34 @@ void ARDGhost::CheckIn()
 void ARDGhost::NextWant()
 {
 	const ARDHotel* Hotel = ARDHotel::Get(this);
-	if (WantsDone == 0)
+	Venue = nullptr;
+	const TArray<ARDRoom*> Places = Hotel->OpenAmenities();
+	const bool bLate = Kind == ERDGuestKind::Groom && Hotel->IsGroomMissing();
+	if (bLate)
+	{
+		// Cold feet. Colder than usual.
+		Want = ERDWant::Hide;
+	}
+	else if (WantsDone > 0 && !Places.IsEmpty() && FMath::FRand() < 0.35f)
+	{
+		// Off to the gym, the spa or the bar, with room service following.
+		ARDRoom* Pick = Places[FMath::RandRange(0, Places.Num() - 1)];
+		TArray<ERDWant> Orders;
+		switch (Pick->GetNumber())
+		{
+		case ARDRoom::GymNumber: Orders = { ERDWant::Towel, ERDWant::Dinner, ERDWant::Wine, ERDWant::Scream }; break;
+		case ARDRoom::SpaNumber: Orders = { ERDWant::Towel, ERDWant::Wine, ERDWant::Vase, ERDWant::Armchair }; break;
+		default: Orders = { ERDWant::Dinner, ERDWant::Wine, ERDWant::Cat, ERDWant::Head, ERDWant::Dance }; break;
+		}
+		if (Hotel->GetContract() == ERDContract::LightsOut)
+		{
+			Orders.Remove(ERDWant::Dinner);
+		}
+		Orders.Remove(LastWant);
+		Venue = Pick == Room ? nullptr : Pick;
+		Want = Orders[FMath::RandRange(0, Orders.Num() - 1)];
+	}
+	else if (WantsDone == 0)
 	{
 		Want = FirstWish();
 	}
@@ -311,10 +392,21 @@ void ARDGhost::NextWant()
 	}
 	else
 	{
-		TArray<ERDWant> Ideas = { ERDWant::Dance, ERDWant::Story, ERDWant::Hide, ERDWant::Armchair, ERDWant::Colleague, ERDWant::Cat, ERDWant::Wine, ERDWant::Scream, ERDWant::Head, ERDWant::Vase, ERDWant::Luggage, ERDWant::Dinner, Room->IsCold() ? ERDWant::Warm : ERDWant::Cold, Room->IsBright() ? ERDWant::Dark : ERDWant::Bright, ERDWant::GreenWalls };
+		TArray<ERDWant> Ideas = { ERDWant::Dance, ERDWant::Story, ERDWant::Hide, ERDWant::Armchair, ERDWant::Colleague, ERDWant::Cat, ERDWant::Wine, ERDWant::Scream, ERDWant::Head, ERDWant::Vase, ERDWant::Luggage, ERDWant::Dinner, ERDWant::Towel, Room->IsCold() ? ERDWant::Warm : ERDWant::Cold, Room->IsBright() ? ERDWant::Dark : ERDWant::Bright, ERDWant::GreenWalls };
 		if (Hotel->StaffCount() > 1)
 		{
 			Ideas.Add(ERDWant::Choir);
+		}
+		if (Hotel->Level(ERDUpgrade::Gym) > 0)
+		{
+			Ideas.Add(ERDWant::Dumbbell);
+		}
+		if (Hotel->GetContract() == ERDContract::LightsOut)
+		{
+			// There is no power, so do not ask for miracles.
+			Ideas.Remove(ERDWant::Dinner);
+			Ideas.Remove(ERDWant::Bright);
+			Ideas.Remove(ERDWant::Dark);
 		}
 		Ideas.Remove(LastWant);
 		// Nobody wants the same thing as the guest next door. There is only one head.
@@ -331,20 +423,20 @@ void ARDGhost::NextWant()
 		}
 		Want = Ideas[FMath::RandRange(0, Ideas.Num() - 1)];
 		// Everybody has a favourite, so players learn what to expect of them.
-		const ERDWant Favourite = Kind == ERDGuestKind::Diva ? (Hotel->StaffCount() > 1 && FMath::RandBool() ? ERDWant::Choir : ERDWant::Scream) : Kind == ERDGuestKind::Chef ? ERDWant::Head : Kind == ERDGuestKind::Bride ? ERDWant::Dance : Kind == ERDGuestKind::Miner ? ERDWant::Wine : ERDWant::Colleague;
+		const ERDWant Favourite = Kind == ERDGuestKind::Diva ? (Hotel->StaffCount() > 1 && FMath::RandBool() ? ERDWant::Choir : ERDWant::Scream) : Kind == ERDGuestKind::Chef ? ERDWant::Head : Kind == ERDGuestKind::Bride ? ERDWant::Dance : Kind == ERDGuestKind::Miner || Kind == ERDGuestKind::Vampire || Kind == ERDGuestKind::Groom ? ERDWant::Wine : Kind == ERDGuestKind::Pirate ? ERDWant::Luggage : Kind == ERDGuestKind::Librarian ? ERDWant::Story : Kind == ERDGuestKind::Magician ? ERDWant::Hide : ERDWant::Colleague;
 		if (Ideas.Contains(Favourite) && FMath::FRand() < 0.35f)
 		{
 			Want = Favourite;
 		}
 	}
 	Begin(Want);
-	WantEnds = static_cast<float>(Hotel->GetServerWorldTimeSeconds()) + FMath::Max(58.0f, 118.0f - 6.0f * Hotel->GetNight()) * Hotel->PatienceFactor() * (Hotel->GetTwist() == ERDTwist::FullMoon ? 0.75f : 1.0f) + 7.0f * Hotel->Level(ERDUpgrade::Pillows);
+	WantEnds = static_cast<float>(Hotel->GetServerWorldTimeSeconds()) + FMath::Max(70.0f, 118.0f - 4.0f * Hotel->GetNight()) * Hotel->PatienceFactor() * (bVip ? 0.7f : 1.0f) * (bLate ? 1.8f : 1.0f) * (1.1f - 0.04f * Hotel->GetRating()) * (Hotel->GetTwist() == ERDTwist::FullMoon ? 0.75f : 1.0f) + 7.0f * Hotel->Level(ERDUpgrade::Pillows);
 	SetState(ERDGuestState::Waiting);
 }
 
 FVector ARDGhost::HomeSpot() const
 {
-	return Room->Inside(FVector(0, 110, 0));
+	return Venue ? Venue->Inside(FVector(-120 + 60 * (static_cast<int32>(Kind) % 5), 40, 0)) : Room->Inside(FVector(0, 110, 0));
 }
 
 void ARDGhost::Begin(ERDWant What)
@@ -376,7 +468,7 @@ void ARDGhost::Begin(ERDWant What)
 
 void ARDGhost::SeeJump(ARDPlayer* By)
 {
-	if (State != ERDGuestState::Waiting || Want != ERDWant::Dance || !Room->Contains(By->GetActorLocation()))
+	if (State != ERDGuestState::Waiting || Want != ERDWant::Dance || !Where()->Contains(By->GetActorLocation()))
 	{
 		return;
 	}
@@ -446,12 +538,18 @@ bool ARDGhost::IsSatisfied(ARDPlayer*& By)
 	case ERDWant::Armchair:
 	case ERDWant::Cat:
 	case ERDWant::Wine:
+	case ERDWant::Towel:
+	case ERDWant::Dumbbell:
 		for (TActorIterator<ARDProp> It(GetWorld()); It; ++It)
 		{
-			const bool bRight = It->Kind == (Want == ERDWant::Head ? ERDPropKind::Head : Want == ERDWant::Vase ? ERDPropKind::Vase : Want == ERDWant::Dinner ? ERDPropKind::Dinner : Want == ERDWant::Armchair ? ERDPropKind::Armchair : Want == ERDWant::Cat ? ERDPropKind::Cat : Want == ERDWant::Wine ? ERDPropKind::Wine : ERDPropKind::Luggage);
-			if (bRight && Room->Contains(It->GetActorLocation()))
+			const bool bRight = It->Kind == (Want == ERDWant::Head ? ERDPropKind::Head : Want == ERDWant::Vase ? ERDPropKind::Vase : Want == ERDWant::Dinner ? ERDPropKind::Dinner : Want == ERDWant::Armchair ? ERDPropKind::Armchair : Want == ERDWant::Cat ? ERDPropKind::Cat : Want == ERDWant::Wine ? ERDPropKind::Wine : Want == ERDWant::Towel ? ERDPropKind::Towel : Want == ERDWant::Dumbbell ? ERDPropKind::Dumbbell : ERDPropKind::Luggage);
+			if (bRight && Where()->Contains(It->GetActorLocation()))
 			{
 				By = It->Grab->IsHeld() ? It->Grab->GetHolder() : It->Grab->LastHolder.Get();
+				if (Want == ERDWant::Dinner)
+				{
+					ARDHotel::Get(this)->Deed(ERDDeed::Served, It->Cook.Get());
+				}
 				It->SendHome();
 				return true;
 			}
@@ -511,7 +609,11 @@ bool ARDGhost::IsSatisfied(ARDPlayer*& By)
 void ARDGhost::Pleased(ARDPlayer* By)
 {
 	ARDHotel* Hotel = ARDHotel::Get(this);
-	const int32 Tip = (20 + FMath::RoundToInt(PatienceLeft() * 0.6f)) * (Hotel->GetTwist() == ERDTwist::FullMoon ? 2 : 1);
+	// A bar that pours properly gets twice as much for a glass of red.
+	const bool bRound = Want == ERDWant::Wine && Hotel->Level(ERDUpgrade::Bar) > 0;
+	const int32 Tip = FMath::RoundToInt((20.0f + PatienceLeft() * 0.6f) * Hotel->TipFactor() * (bVip ? 2.5f : 1.0f) * (bRound ? 2.0f : 1.0f));
+	const bool bWasHiding = Want == ERDWant::Hide;
+	Venue = nullptr;
 	++WantsDone;
 	Target = HomeSpot();
 	Progress = 0.0f;
@@ -519,6 +621,7 @@ void ARDGhost::Pleased(ARDPlayer* By)
 	ARDHotel::Noise(this, ERDNoise::Cash, GetActorLocation());
 	Hotel->Deed(ERDDeed::PleasedGuest, By);
 	Hotel->Say(FString::Printf(TEXT("%s is pleased. Tip: $%d"), *GuestName(), Tip));
+	Hotel->WeddingNews(this, bWasHiding);
 	Want = ERDWant::None;
 	Rest = FMath::RandRange(9.0f, 16.0f) * Hotel->RestFactor();
 	SetState(ERDGuestState::Content);
@@ -540,7 +643,6 @@ void ARDGhost::RunOutOfPatience()
 	ARDHotel* Hotel = ARDHotel::Get(this);
 	++WantsDone;
 	Want = ERDWant::None;
-	Target = HomeSpot();
 	Hotel->Earn(-15);
 	if (Hotel->Possess(this))
 	{
@@ -548,29 +650,33 @@ void ARDGhost::RunOutOfPatience()
 	}
 	else
 	{
-		Hotel->Say(FString::Printf(TEXT("%s is throwing a tantrum in room %d!"), *GuestName(), Room->GetNumber()));
+		Hotel->Say(FString::Printf(TEXT("%s is throwing a tantrum! %s."), *GuestName(), *Where()->Label()));
 		ThrowTantrum();
 		SetState(ERDGuestState::Tantrum);
 	}
+	Venue = nullptr;
+	Target = HomeSpot();
 }
 
 void ARDGhost::ThrowTantrum()
 {
 	ARDHotel::Noise(this, ERDNoise::Angry, GetActorLocation());
-	Room->BreakLamp(nullptr);
+	ARDRoom* Here = Where();
+	ARDHotel::Get(this)->HearTantrum();
+	Here->BreakLamp(nullptr);
 	for (TActorIterator<ARDProp> It(GetWorld()); It; ++It)
 	{
 		if (FVector::Dist(It->GetActorLocation(), GetActorLocation()) < 700.0f && !It->Grab->IsHeld())
 		{
 			It->Grab->LastHolder = nullptr;
-			It->Grab->Release(Room->GetActorRotation().RotateVector(FVector(FMath::FRandRange(-600.0f, 600.0f), FMath::FRandRange(-900.0f, 100.0f), 500.0f)));
+			It->Grab->Release(Here->GetActorRotation().RotateVector(FVector(FMath::FRandRange(-600.0f, 600.0f), FMath::FRandRange(-900.0f, 100.0f), 500.0f)));
 		}
 	}
 	for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
 	{
-		if (Room->Contains(It->GetActorLocation()))
+		if (Here->Contains(It->GetActorLocation()))
 		{
-			It->Knock(Room->GetActorRotation().RotateVector(FVector(0.0f, -800.0f, 200.0f)));
+			It->Knock(Here->GetActorRotation().RotateVector(FVector(0.0f, -800.0f, 200.0f)));
 		}
 	}
 	SignatureTantrum();
@@ -635,6 +741,74 @@ void ARDGhost::SignatureTantrum()
 		}
 		break;
 	}
+	case ERDGuestKind::Vampire:
+	case ERDGuestKind::Pirate:
+	{
+		const bool bBoiler = Kind == ERDGuestKind::Vampire;
+		int32 Left = bBoiler ? 1 : 3;
+		for (TActorIterator<ARDFixture> It(GetWorld()); It && Left > 0; ++It)
+		{
+			if (It->Kind == (bBoiler ? ERDFixtureKind::Boiler : ERDFixtureKind::Pipe) && !It->IsBroken())
+			{
+				It->Break(nullptr);
+				--Left;
+			}
+		}
+		Hotel->Say(bBoiler ? TEXT("The Vampire has drained the boiler. It was warm, and it was right there.") : TEXT("The Pirate wants to be at sea. The pipes burst on three sides."));
+		break;
+	}
+	case ERDGuestKind::Librarian:
+		Hotel->Earn(-40);
+		for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
+		{
+			if (FVector::Dist(It->GetActorLocation(), GetActorLocation()) < 700.0f)
+			{
+				It->Knock((It->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 500.0);
+			}
+		}
+		Hotel->Say(TEXT("The Librarian says SHHH. Late fee for a book borrowed in 1911: $40."));
+		break;
+	case ERDGuestKind::Jester:
+		for (int32 i = 0; i < 5; ++i)
+		{
+			Hotel->LoosenPlank(nullptr);
+		}
+		Hotel->Say(TEXT("The Jester has been at the floorboards. All of them. Walk carefully."));
+		break;
+	case ERDGuestKind::Magician:
+	{
+		// Nothing up his sleeve. Everybody ends up where the next person was.
+		TArray<ARDPlayer*> Crowd;
+		TArray<FVector> Spots;
+		for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
+		{
+			if (!It->Grab->IsHeld())
+			{
+				Crowd.Add(*It);
+				Spots.Add(It->GetActorLocation());
+			}
+		}
+		for (int32 i = 0; Crowd.Num() > 1 && i < Crowd.Num(); ++i)
+		{
+			Crowd[i]->TeleportTo(Spots[(i + 1) % Spots.Num()] + FVector(0, 0, 4), Crowd[i]->GetActorRotation(), false, true);
+		}
+		ARDHotel::Noise(this, ERDNoise::PowerUp, GetActorLocation());
+		Hotel->Say(TEXT("The Magician waves his wand. Is this where you were standing?"));
+		break;
+	}
+	case ERDGuestKind::Groom:
+		for (int32 i = 0; i < 8; ++i)
+		{
+			const FTransform At(GetActorLocation() + FVector(-60.0f + 40.0f * (i % 4), -20.0f + 40.0f * (i / 4), 140.0f));
+			if (ARDProp* Gift = GetWorld()->SpawnActorDeferred<ARDProp>(ARDProp::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+			{
+				Gift->Kind = ERDPropKind::Duck;
+				Gift->FinishSpawning(At);
+				Gift->Mesh->SetPhysicsLinearVelocity(FVector(FMath::FRandRange(-500.0f, 500.0f), FMath::FRandRange(-500.0f, 500.0f), 350.0f));
+			}
+		}
+		Hotel->Say(TEXT("The Groom is returning the wedding presents. They were all ducks."));
+		break;
 	default: break;
 	}
 }

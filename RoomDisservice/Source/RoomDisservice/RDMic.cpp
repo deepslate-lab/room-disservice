@@ -70,7 +70,7 @@ void URDMic::Open()
 		// A microphone that has been unplugged leaves the Windows default.
 		Params.DeviceIndex = Names().Find(OpenName);
 	}
-	Audio::FOnAudioCaptureFunction OnSound = [this](const void* Sound, int32 Frames, int32 Channels, int32, double, bool)
+	Audio::FOnAudioCaptureFunction OnSound = [this](const void* Sound, int32 Frames, int32 Channels, int32 MicRate, double, bool)
 	{
 		const float* Samples = static_cast<const float*>(Sound);
 		const int32 Count = Frames * Channels;
@@ -86,6 +86,31 @@ void URDMic::Open()
 		// Decibels, with -60 as silence.
 		const float Loud = static_cast<float>(FMath::Clamp((10.0 * FMath::LogX(10.0, Sum / Count + 1.0e-9) + 60.0) / 60.0, 0.0, 1.0));
 		Heard.store(Loud);
+		if (bWords.load() && MicRate > 0 && Channels > 0)
+		{
+			// Down to one channel at the rate voice chat uses, averaging so it does not whistle.
+			FScopeLock Lock(&WordsLock);
+			const double Step = static_cast<double>(MicRate) / SpeechRate;
+			while (WordsStep < Frames)
+			{
+				const int32 From = static_cast<int32>(WordsStep);
+				const int32 To = FMath::Clamp(static_cast<int32>(WordsStep + Step), From + 1, Frames);
+				float Mix = 0.0f;
+				for (int32 Frame = From; Frame < To; ++Frame)
+				{
+					for (int32 Channel = 0; Channel < Channels; ++Channel)
+					{
+						Mix += Samples[Frame * Channels + Channel];
+					}
+				}
+				if (Words.Num() < SpeechRate)
+				{
+					Words.Add(static_cast<int16>(FMath::Clamp(Mix / ((To - From) * Channels), -1.0f, 1.0f) * 32000.0f));
+				}
+				WordsStep += Step;
+			}
+			WordsStep -= Frames;
+		}
 	};
 	bOpen = Capture->OpenAudioCaptureStream(Params, MoveTemp(OnSound), 1024) && Capture->StartStream();
 	if (!bOpen)
@@ -93,6 +118,37 @@ void URDMic::Open()
 		Capture.Reset();
 	}
 	UE_LOG(LogRoom, Display, TEXT("Microphone %s"), bOpen ? TEXT("on") : TEXT("could not be opened"));
+}
+
+void URDMic::Listen(bool bOn)
+{
+	if (bWords.exchange(bOn) != bOn)
+	{
+		FScopeLock Lock(&WordsLock);
+		Words.Reset();
+		WordsStep = 0.0;
+		PretendAt = FPlatformTime::Seconds();
+	}
+}
+
+void URDMic::TakeSpeech(TArray<uint8>& Out)
+{
+	if (bPretendSpeech)
+	{
+		const double Now = FPlatformTime::Seconds();
+		const int32 Count = FMath::Min(SpeechRate / 4, static_cast<int32>((Now - PretendAt) * SpeechRate));
+		PretendAt = Now;
+		for (int32 i = 0; i < Count; ++i)
+		{
+			PretendTone += 2.0 * UE_PI * 180.0 / SpeechRate;
+			const int16 Value = static_cast<int16>(9000.0 * (FMath::Sin(PretendTone) + 0.5 * FMath::Sin(PretendTone * 3.0) + 0.3 * FMath::Sin(PretendTone * 6.0)));
+			Out.Append(reinterpret_cast<const uint8*>(&Value), 2);
+		}
+		return;
+	}
+	FScopeLock Lock(&WordsLock);
+	Out.Append(reinterpret_cast<const uint8*>(Words.GetData()), Words.Num() * 2);
+	Words.Reset();
 }
 
 void URDMic::Close()
@@ -116,7 +172,7 @@ void URDMic::Tick(float DeltaTime)
 	const URDControls& Mine = URDControls::Me();
 	if (bAllowed)
 	{
-		if (!Mine.bMic)
+		if (!Mine.bMic && Mine.Voice == 0)
 		{
 			if (bOpen || bTried)
 			{

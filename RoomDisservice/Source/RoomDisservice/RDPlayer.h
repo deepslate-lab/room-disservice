@@ -40,6 +40,11 @@ public:
 	void Shout(bool bVeryLoud);
 	/** A short smoke break. The smoke of a possessed person is sometimes purple. */
 	void PressSmoke();
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Room") TObjectPtr<class URDVoice> Voice;
+	void StartTalk();
+	void StopTalk();
+	void StartRadio();
+	void StopRadio();
 	bool IsSmoking() const;
 
 	/** A switch, bell or guest in front of us that can be used. */
@@ -53,7 +58,19 @@ public:
 	int32 GetHoops() const { return Hoops; }
 	const FRDLook& GetLook() const { return Look; }
 
-	static constexpr int32 Uniforms = 12;
+	static constexpr int32 Uniforms = 16;
+	/** Finished shifts before this uniform or hat may be worn. -1 means it needs the locked room. */
+	static int32 UniformNeeds(int32 Number);
+	static int32 HatNeeds(int32 Hat);
+	bool MayWearHat(int32 Hat) const { return HatNeeds(Hat) < 0 ? bCrown : Shifts >= HatNeeds(Hat); }
+	/** Host only. */
+	void FinishShift();
+	void WinCrown();
+	void SetVote(uint8 Number) { VoteFor = Number; ForceNetUpdate(); }
+	/** A uniform number, 99 for nobody, 255 for not yet. */
+	uint8 GetVote() const { return VoteFor; }
+	/** What our last shift unlocked, in words. On our own computer only. */
+	const FString& GetUnlocked() const { return Unlocked; }
 	static FLinearColor UniformColour(int32 Number);
 	static FString UniformName(int32 Number);
 	/** Whoever has this uniform, apart from Except. */
@@ -95,6 +112,12 @@ public:
 	URDGrabbable* FindTarget() const;
 	/** Where something this player carries should be right now, kept out of walls. */
 	FVector HoldPoint(const URDGrabbable& Thing) const;
+	/** A flat place we are looking at where the thing in our hands fits: a desk, a shelf or the floor. */
+	bool FindPlace(const FVector& Aim, FVector& Out) const;
+	/** Host only: shifts finished before, which unlock hats and uniforms. */
+	void SetCareer(int32 NewShifts, bool bNewCrown);
+	int32 GetShifts() const { return Shifts; }
+	bool HasCrown() const { return bCrown; }
 
 	/** Host only: sent flying. */
 	void Knock(const FVector& Velocity);
@@ -167,11 +190,19 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_StaffNumber) FRDLook Look;
 	UPROPERTY(Replicated) FString Nick;
 	UPROPERTY(Replicated) bool bReady = false;
+	UPROPERTY(Replicated) uint8 VoteFor = 255;
+	UPROPERTY(Replicated) int32 Shifts = 0;
+	UPROPERTY(Replicated) bool bCrown = false;
+	FString Unlocked;
+	UFUNCTION(Client, Reliable) void ClientFinishShift();
+	UFUNCTION(Client, Reliable) void ClientWinCrown();
+	uint8 NextJob(uint8 Not) const;
 	UPROPERTY(Replicated) uint8 Hoops = 0;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Hair;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> LegParts;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Skirt;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> HatTop;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> HatCone;
 	/** Which paint the body wears now, so it only changes when needed. */
 	bool bWearingGhost = false;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GhostPaint;
@@ -217,5 +248,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> UseAction;
 	UPROPERTY() TObjectPtr<UInputAction> ScreamAction;
 	UPROPERTY() TObjectPtr<UInputAction> SmokeAction;
+	UPROPERTY() TObjectPtr<UInputAction> TalkAction;
+	UPROPERTY() TObjectPtr<UInputAction> RadioAction;
 	UPROPERTY() TObjectPtr<UInputAction> ReadyAction;
 };

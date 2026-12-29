@@ -6,11 +6,13 @@
 #include "RDGhost.h"
 #include "RDGrabbable.h"
 #include "RDHotel.h"
+#include "RDLobby.h"
 #include "RDMic.h"
 #include "RDPlayer.h"
 #include "RDProp.h"
 #include "RDRoom.h"
 #include "RDStalker.h"
+#include "RDVoice.h"
 #include "EngineUtils.h"
 #include "InputKeyEventArgs.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -146,15 +148,22 @@ void ARDSelfTest::Tick(float DeltaSeconds)
 			{
 				int32 Half = 0;
 				FParse::Value(FCommandLine::Get(), TEXT("RoomPart="), Half);
-				if (ARDHotel::Get(this)->IsLobby() && Half != 2)
+				if (ARDHotel::Get(this)->IsLobby() && Half < 2)
 				{
 					BuildLobbySteps();
 				}
-				else if (ARDHotel::Get(this)->IsLobby())
+				else if (ARDHotel::Get(this)->IsLobby() && Half != 3)
 				{
 					ARDHotel::Get(this)->StartPhase(ERDPhase::Prep);
 				}
-				BuildHotelSteps();
+				if (Half == 3)
+				{
+					BuildVersion4Steps();
+				}
+				else
+				{
+					BuildHotelSteps();
+				}
 			}
 			else
 			{
@@ -439,6 +448,32 @@ void ARDSelfTest::ClientDo(FName What)
 			Check(WorstJump < 60.0f, FString::Printf(TEXT("flight looks smooth (worst jump %.0f cm)"), WorstJump));
 		}
 	}
+	else if (What == TEXT("Hush"))
+	{
+		HostPlayer->Voice->Forget();
+	}
+	else if (What == TEXT("Voice"))
+	{
+		// X: should the host be heard? Y: with a crackle?
+		const URDVoice* Mouth = HostPlayer->Voice;
+		const bool bHeard = Mouth->GetHeard() >= 8 && Mouth->GetLoudest() > 0.05f;
+		Check(TruthNow.X > 0.5 ? bHeard && Mouth->HeardCrackle() == (TruthNow.Y > 0.5) : Mouth->GetHeard() == 0, FString::Printf(TEXT("voice chat %s (%d packets, loudness %.2f, crackle %d)"), TruthNow.Y > 0.5 ? TEXT("crackles on the radio for the possessed") : TruthNow.Z > 0.5 ? TEXT("reaches far away by radio") : TruthNow.X > 0.5 ? TEXT("reaches a colleague nearby") : TEXT("does not reach a colleague far away"), Mouth->GetHeard(), Mouth->GetLoudest(), Mouth->HeardCrackle()));
+	}
+	else if (What == TEXT("Vote"))
+	{
+		CastChecked<ARDController>(Friend->GetController())->Click(ERDClick::Vote + static_cast<int32>(TruthNow.X));
+	}
+	else if (What == TEXT("Panel"))
+	{
+		const ARDController* Boss = CastChecked<ARDController>(Friend->GetController());
+		Check(static_cast<int32>(Boss->GetPanel()) == static_cast<int32>(TruthNow.X), FString::Printf(TEXT("the friend's own screen shows panel %d (wanted %d)"), static_cast<int32>(Boss->GetPanel()), static_cast<int32>(TruthNow.X)));
+	}
+	else if (What == TEXT("Stock"))
+	{
+		const ARDHotel* Hotel = ARDHotel::Get(this);
+		const FVector Mine(Hotel->GetMeals() * 100 + Hotel->CountBulbs(), Hotel->CountLoosePlanks() * 100 + static_cast<int32>(Hotel->GetGoal()) * 10 + static_cast<int32>(Hotel->GetContract()), Hotel->GetRating() * 100.0);
+		Check(Mine.Equals(TruthNow, 0.6), FString::Printf(TEXT("the friend sees the same stock, planks, goal and stars (%s, host says %s)"), *Mine.ToCompactString(), *TruthNow.ToCompactString()));
+	}
 	else if (What == TEXT("Ready"))
 	{
 		Friend->PressReady();
@@ -451,7 +486,7 @@ void ARDSelfTest::ClientDo(FName What)
 		{
 			Hidden += It->Kind == ERDFixtureKind::HotelGate && It->IsShut();
 		}
-		Check(Hotel->IsLobby() && Hidden == 4 && HostPlayer->StaffName() == TEXT("Mop") && Friend->StaffName() == TEXT("mop 2") && HostPlayer->GetStaffNumber() == 9, FString::Printf(TEXT("sees the closed lobby, names and uniforms (%s, %s, %d shutters)"), *HostPlayer->StaffName(), *Friend->StaffName(), Hidden));
+		Check(Hotel->IsLobby() && Hidden == 5 && HostPlayer->StaffName() == TEXT("Mop") && Friend->StaffName() == TEXT("mop 2") && HostPlayer->GetStaffNumber() == 9, FString::Printf(TEXT("sees the closed lobby, names and uniforms (%s, %s, %d shutters)"), *HostPlayer->StaffName(), *Friend->StaffName(), Hidden));
 		LookAt(Friend, HostPlayer->GetActorLocation() + FVector(0, 0, 20));
 		Shot(TEXT("L6_friend_view"));
 	}
@@ -499,6 +534,316 @@ void ARDSelfTest::ClientDo(FName What)
 		UE_LOG(LogRoom, Display, TEXT("ROOMTEST DONE [friend]"));
 		FPlatformMisc::RequestExit(false);
 	}
+}
+
+// ---------------------------------------------------------------- Version 4
+
+void ARDSelfTest::BuildVersion4Steps()
+{
+	auto Hotel = [this] { return ARDHotel::Get(this); };
+	auto Boss = [this] { return CastChecked<ARDController>(HostPlayer->GetController()); };
+	auto Key = [Boss](const FKey& Which) { Boss()->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, Which, IE_Pressed, 0)); };
+	auto Find = [this](ERDFixtureKind Kind, int32 Slot = -1) { for (TActorIterator<ARDFixture> It(GetWorld()); It; ++It) { if (It->Kind == Kind && (Slot < 0 || It->Slot == Slot)) { return *It; } } return static_cast<ARDFixture*>(nullptr); };
+	auto Count = [this](ERDPropKind Kind) { int32 Many = 0; for (TActorIterator<ARDProp> It(GetWorld()); It; ++It) { Many += It->Kind == Kind && !It->IsActorBeingDestroyed(); } return Many; };
+	auto Make = [this](ERDPropKind Kind, const FVector& Where, bool bCheap = false) { const FTransform At(Where); Prop = GetWorld()->SpawnActorDeferred<ARDProp>(ARDProp::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn); Prop->Kind = Kind; Prop->bCheap = bCheap; Prop->FinishSpawning(At); };
+	auto AtDesk = [this, Find] { const FVector Desk = Find(ERDFixtureKind::Computer)->GetActorLocation(); Place(HostPlayer, FVector(Desk.X - 160, Desk.Y, 90), Desk); LookAt(HostPlayer, Desk + FVector(0, 0, 25)); };
+
+	// ---- The settings bug: each arrow does its own job.
+	Step(0.3f, [this, Hotel, Boss, Key]
+	{
+		URDControls& Mine = URDControls::Me();
+		Boss()->SetMenuOpen(true);
+		FString Wrong;
+		for (const ERDSetting Each : { ERDSetting::Sound, ERDSetting::Music, ERDSetting::MouseSpeed, ERDSetting::StickSpeed, ERDSetting::ShoutLevel })
+		{
+			// In the middle, so there is room both ways.
+			for (int32 i = 0; i < 40; ++i) { Mine.Change(Each, -1); }
+			for (int32 i = 0; i < 3; ++i) { Mine.Change(Each, 1); }
+			const float Middle = FCString::Atof(*Mine.Value(Each));
+			Boss()->SetHover(static_cast<int32>(Each), -1);
+			Key(EKeys::LeftMouseButton);
+			const float Lower = FCString::Atof(*Mine.Value(Each));
+			Boss()->SetHover(static_cast<int32>(Each), 1);
+			Key(EKeys::LeftMouseButton);
+			Key(EKeys::LeftMouseButton);
+			const float Higher = FCString::Atof(*Mine.Value(Each));
+			Boss()->SetHover(static_cast<int32>(Each), 0);
+			Key(EKeys::LeftMouseButton);
+			if (!(Lower < Middle && Higher > Middle && FCString::Atof(*Mine.Value(Each)) == Higher))
+			{
+				Wrong += FString::Printf(TEXT("%s %.2f %.2f %.2f  "), *Mine.Title(Each), Lower, Middle, Higher);
+			}
+		}
+		Check(Wrong.IsEmpty(), FString::Printf(TEXT("clicking < lowers and > raises every setting (%s)"), Wrong.IsEmpty() ? TEXT("all fine") : *Wrong));
+		Check(Mine.Title(ERDSetting::Leave) == TEXT("Quit to main menu"), TEXT("the menu has Quit to main menu"));
+		Boss()->SetHover(static_cast<int32>(ERDSetting::Sound), -1);
+	});
+	Step(0.5f, [this] { Shot(TEXT("v1_menu")); });
+
+	// ---- Carrying: a vase and a bucket can be put on the desk.
+	Step(0.5f, [this, Boss, Make] { Boss()->SetMenuOpen(false); Make(ERDPropKind::Vase, FVector(560, 60, 30)); Place(HostPlayer, FVector(680, 60, 90), FVector(560, 60, 30)); });
+	Step(1.0f, [this] { LookAt(HostPlayer, Prop->GetActorLocation()); });
+	Step(0.3f, [this] { HostPlayer->PressGrab(); });
+	Step(0.8f, [this] { Place(HostPlayer, FVector(530, -350, 90), FVector(385, -350, 100)); });
+	Step(0.9f, [this] { LookAt(HostPlayer, FVector(500, -350, 150)); });
+	Step(0.6f, [this]
+	{
+		Check(HostPlayer->GetCarried() == Prop->Grab && Prop->GetActorLocation().Z - Prop->Grab->Under > 100.0, FString::Printf(TEXT("a carried vase clears the desk (bottom at %.0f, desk at 100)"), Prop->GetActorLocation().Z - Prop->Grab->Under));
+		LookAt(HostPlayer, FVector(395, -350, 101));
+	});
+	Step(0.6f, [this] { FVector Spot; Check(HostPlayer->FindPlace(HostPlayer->GetControlRotation().Vector(), Spot), TEXT("looking at the desk offers to place it there")); Shot(TEXT("v2_place")); });
+	Step(0.3f, [this] { HostPlayer->PressGrab(); });
+	Step(1.5f, [this] { const FVector At = Prop->GetActorLocation(); Check(!HostPlayer->GetCarried() && At.Z > 105.0 && At.X > 345.0 && At.X < 425.0, FString::Printf(TEXT("and it stays standing on the desk (%s)"), *At.ToCompactString())); Prop->Destroy(); });
+
+	// ---- Rent and prices.
+	Step(0.2f, [this, Hotel] { Check(Hotel()->GetRent() > 100 && Hotel()->Price(ERDUpgrade::Coffee) >= 250 && Hotel()->Price(ERDUpgrade::Rooms) >= 600, FString::Printf(TEXT("prices are serious now (rent $%d, coffee $%d, rooms $%d for two)"), Hotel()->GetRent(), Hotel()->Price(ERDUpgrade::Coffee), Hotel()->Price(ERDUpgrade::Rooms))); Hotel()->SetMoney(5000); });
+
+	// ---- The computer and the van.
+	Step(0.2f, [AtDesk] { AtDesk(); });
+	Step(0.5f, [this] { HostPlayer->PressUse(); });
+	Step(0.5f, [this, Hotel, Boss, Key] { Check(Boss()->GetPanel() == ERDPanel::Computer, TEXT("the computer opens in the closed lobby")); Shot(TEXT("v3_upgrades")); });
+	Step(0.6f, [this, Hotel, Boss, Key, Count]
+	{
+		// The controller way round: move along and press. Without a screen nothing is drawn, so say where the buttons are.
+		if (!FParse::Param(FCommandLine::Get(), TEXT("RoomShots"))) { Boss()->SetSpots({ { 0, 0, 9, 9, ERDClick::Tab }, { 10, 0, 9, 9, ERDClick::Tab + 1 } }); }
+		Key(EKeys::Gamepad_DPad_Right);
+		Key(EKeys::Gamepad_FaceButton_Bottom);
+		Check(Boss()->GetPage() == 1, TEXT("a controller can choose the Supplies page"));
+		Coins = Hotel()->GetMoney();
+	});
+	Step(0.5f, [this] { Shot(TEXT("v4_supplies")); });
+	Step(0.5f, [this, Hotel, Boss, Count]
+	{
+		OldHat = Hotel()->CountBulbs();
+		Boss()->Click(ERDClick::Goods + static_cast<int32>(ERDGoods::Bulbs));
+		Boss()->Click(ERDClick::Goods + static_cast<int32>(ERDGoods::Food));
+		Boss()->Click(ERDClick::Goods + static_cast<int32>(ERDGoods::Ducks));
+		Check(Hotel()->GetMoney() == Coins - 135 && Hotel()->OnTheWay() == 3, FString::Printf(TEXT("orders are paid for (%d on the way)"), Hotel()->OnTheWay()));
+		Boss()->Click(ERDClick::Tab + 2);
+		Boss()->Click(ERDClick::Contract + static_cast<int32>(ERDContract::CursedFloors));
+	});
+	Step(0.5f, [this, Hotel] { Check(Hotel()->GetContract() == ERDContract::CursedFloors, TEXT("a contract can be signed")); Shot(TEXT("v5_contracts")); });
+	Step(0.5f, [this, Key, Boss] { Key(EKeys::Escape); Check(Boss()->GetPanel() == ERDPanel::None && !Boss()->IsMenuOpen(), TEXT("Esc logs off")); Place(HostPlayer, FVector(1060, 0, 90), FVector(1420, 0, 40)); LookAt(HostPlayer, FVector(1420, 0, 40)); });
+	Until(16.0f, [this, Hotel, Count] { return Hotel()->OnTheWay() == 0; }, [this, Hotel, Count] { Check(Hotel()->CountBulbs() == OldHat + 3 && Count(ERDPropKind::Groceries) == 1 && Count(ERDPropKind::Duck) == 20, FString::Printf(TEXT("the van delivers outside the door (%d bulbs, %d food, %d ducks)"), Hotel()->CountBulbs(), Count(ERDPropKind::Groceries), Count(ERDPropKind::Duck))); });
+	Step(1.2f, [this] { Shot(TEXT("v6_porch")); });
+	Step(0.5f, [this, Hotel] { Hotel()->StartPhase(ERDPhase::Prep); });
+	Step(1.5f, [this, Hotel, Count] { Check(Count(ERDPropKind::Duck) == 0 && Count(ERDPropKind::Groceries) == 1 && Hotel()->CountBulbs() == OldHat + 3, TEXT("the ducks go home, the shopping stays")); OldHat = Hotel()->GetMeals(); });
+	Step(0.2f, [this, Hotel, Find, Count] { for (TActorIterator<ARDProp> It(GetWorld()); It; ++It) { if (It->Kind == ERDPropKind::Groceries) { Prop = *It; } } const FVector Pot = Find(ERDFixtureKind::Cooker)->GetActorLocation(); Prop->Grab->LastHolder = HostPlayer; Prop->SetActorLocation(Pot + FVector(-90, 0, 110), false, nullptr, ETeleportType::TeleportPhysics); Prop->Mesh->SetPhysicsLinearVelocity(FVector(500, 0, 0)); });
+	Step(1.0f, [this, Hotel, Count] { Check(Hotel()->GetMeals() == OldHat + 3 && Count(ERDPropKind::Groceries) == 0, FString::Printf(TEXT("food thrown at the cooker fills the larder (%d dinners)"), Hotel()->GetMeals())); Hotel()->SetStock(0, 0); Coins = Hotel()->GetMoney(); });
+	Step(0.3f, [this, Hotel, Find] { ARDFixture* Pot = Find(ERDFixtureKind::Cooker); Pot->UseBy(HostPlayer); Check(!Pot->IsCooking(), TEXT("no food, no dinner")); Hotel()->SetStock(1, 0); Pot->UseBy(HostPlayer); Check(Pot->IsCooking() && Hotel()->GetMeals() == 0, TEXT("a dinner uses up food")); });
+
+	// ---- Bulbs run out.
+	Step(0.3f, [this, Hotel, Make] { ARDRoom* Room = Hotel()->GetRooms()[0]; Room->BreakLamp(nullptr); Make(ERDPropKind::Bulb, Room->Inside(FVector(0, 0, 100))); OldHat = Hotel()->CountBulbs(); Prop->ScrewIn(Room, HostPlayer); });
+	Step(0.3f, [this, Hotel] { Check(!Hotel()->GetRooms()[0]->IsLampBroken() && Hotel()->CountBulbs() == OldHat - 1, TEXT("a bulb is used up when it is screwed in")); });
+	Step(0.3f, [this, Hotel, Make]
+	{
+		ARDRoom* Room = Hotel()->GetRooms()[0];
+		int32 Bangs = 0;
+		for (int32 i = 0; i < 40; ++i)
+		{
+			Room->BreakLamp(nullptr);
+			Make(ERDPropKind::Bulb, Room->Inside(FVector(0, 0, 100)), true);
+			Prop->ScrewIn(Room, HostPlayer);
+			Bangs += Room->IsLampBroken();
+		}
+		Room->FixLamp();
+		Check(Bangs > 5 && Bangs < 30, FString::Printf(TEXT("some bargain bulbs explode (%d of 40)"), Bangs));
+	});
+
+	// ---- Loose planks.
+	Step(1.0f, [this, Hotel] { Check(Hotel()->CountLoosePlanks() >= 3, FString::Printf(TEXT("planks come loose (%d with cursed floors)"), Hotel()->CountLoosePlanks())); });
+	Step(0.2f, [this, Hotel, Make]
+	{
+		Machine = nullptr;
+		for (TActorIterator<ARDFixture> It(GetWorld()); It; ++It) { if (It->Kind == ERDFixtureKind::Plank && FVector::Dist2D(It->GetActorLocation(), FVector(-560, -30, 0)) < 5.0 && It->GetActorLocation().Z < 50.0) { Machine = *It; } }
+		Machine->Loosen(nullptr);
+		Place(HostPlayer, FVector(-250, -30, 90), FVector(-900, -30, 90));
+		Make(ERDPropKind::Vase, FVector(-250, -30, 180));
+		Prop->Grab->Take(HostPlayer);
+	});
+	Step(0.8f, [this] { LookAt(HostPlayer, FVector(-900, -30, 90)); Shot(TEXT("v7_plank")); });
+	for (int32 i = 0; i < 40; ++i)
+	{
+		Step(0.02f, [this] { if (HostPlayer->GetCarried()) { HostPlayer->GetCharacterMovement()->Velocity = FVector(-480, 0, 0); } });
+	}
+	Step(0.3f, [this] { Check(!HostPlayer->GetCarried() && (HostPlayer->IsTumbling() || HostPlayer->IsStunned()), TEXT("walking over a loose plank trips you and you drop everything")); });
+	Step(1.6f, [this] { if (IsValid(Prop)) { Prop->Destroy(); } Place(HostPlayer, FVector(-440, -30, 90), Machine->GetActorLocation()); });
+	Step(0.4f, [this] { LookAt(HostPlayer, Machine->GetActorLocation()); Coins = ARDHotel::Get(this)->CountLoosePlanks(); });
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Step(0.35f, [this] { HostPlayer->PressUse(); });
+	}
+	Step(0.4f, [this] { Check(!Machine->IsLoose(), TEXT("three hits with a hammer fix the plank")); });
+
+	// ---- Bigger hotel: rooms, guests, deliveries.
+	Step(0.3f, [this, Hotel, Find]
+	{
+		for (int32 i = 0; i < static_cast<int32>(ERDUpgrade::Count); ++i) { Hotel()->SetUpgrade(static_cast<ERDUpgrade>(i), ARDHotel::Highest(static_cast<ERDUpgrade>(i))); }
+		Hotel()->StartPhase(ERDPhase::Lobby);
+		Hotel()->StartPhase(ERDPhase::Prep);
+		int32 Open = 0;
+		TSet<ERDGuestKind> Kinds;
+		TSet<const ARDRoom*> Booked;
+		for (const ARDRoom* Each : Hotel()->GetAmenities()) { Open += !Each->IsClosed(); }
+		for (const ARDGhost* Each : Hotel()->GetGuests()) { Kinds.Add(Each->GetKind()); Booked.Add(Each->GetRoom()); }
+		const int32 Many = Hotel()->GetGuests().Num();
+		Check(Open == 3 && Many == 8 && Kinds.Num() == Many && Booked.Num() == Many, FString::Printf(TEXT("a full hotel opens the gym, spa and bar and gets more guests (%d rooms, %d guests, %d kinds, %d beds)"), Open, Many, Kinds.Num(), Booked.Num()));
+		Hotel()->StartPhase(ERDPhase::Night);
+		Hotel()->SetContract(ERDContract::None);
+	});
+	Step(0.5f, [this, Hotel, Make] { ARDGhost* Guest = Hotel()->GetGuests()[0]; ARDRoom* Gym = Hotel()->GetAmenities()[0]; Guest->SendTo(Gym); Guest->ForceWant(ERDWant::Towel, 60.0f); Place(HostPlayer, FVector(960, 780, 90), FVector(960, 1000, 90)); Place(Friend, FVector(800, 100, 90), FVector(0, 0, 90)); });
+	Step(3.5f, [this, Hotel] { LookAt(HostPlayer, Hotel()->GetGuests()[0]->GetActorLocation() + FVector(0, 0, 100)); });
+	Step(0.5f, [this, Hotel, Make] { Shot(TEXT("v8_gym")); Check(Hotel()->GetAmenities()[0]->Contains(Hotel()->GetGuests()[0]->GetActorLocation()), TEXT("a guest goes to the gym")); Make(ERDPropKind::Towel, FVector(900, 1000, 60)); });
+	Step(1.5f, [this, Hotel] { Check(Hotel()->GetGuests()[0]->GetState() == ERDGuestState::Content && Hotel()->GetGuests()[0]->Where() == Hotel()->GetGuests()[0]->GetRoom(), TEXT("room service in the gym counts, and then they go home")); Place(HostPlayer, FVector(995, -780, 90), FVector(995, -1200, 90)); });
+	Step(0.5f, [this] { LookAt(HostPlayer, FVector(960, -1300, 90)); });
+	Step(0.4f, [this] { Shot(TEXT("v9_bar")); });
+	Step(0.4f, [this] { Place(HostPlayer, FVector(-330, -770, -260), FVector(-480, -1150, -260)); });
+	Step(0.5f, [this] { LookAt(HostPlayer, FVector(-480, -1150, -300)); });
+	Step(0.4f, [this] { Shot(TEXT("v10_spa")); });
+
+	// ---- Family photo of the new guests.
+	Step(0.4f, [this, Hotel]
+	{
+		const ERDGuestKind New[] = { ERDGuestKind::Vampire, ERDGuestKind::Pirate, ERDGuestKind::Librarian, ERDGuestKind::Jester, ERDGuestKind::Magician, ERDGuestKind::Groom };
+		for (int32 i = 0; i < 6; ++i) { Hotel()->GetGuests()[i]->BecomeKind(New[i]); Hotel()->GetGuests()[i]->ReturnFrom(FVector(420, -100 + 105 * i, 5), true); }
+		Place(HostPlayer, FVector(850, 160, 90), FVector(420, 160, 120));
+	});
+	Step(0.5f, [this] { LookAt(HostPlayer, FVector(420, 160, 125)); });
+	Step(0.2f, [this] { Shot(TEXT("v11_ghosts")); });
+	Step(0.8f, [this, Hotel, Find, Count]
+	{
+		TArray<ARDGhost*> G;
+		for (ARDGhost* Each : Hotel()->GetGuests()) { G.Add(Each); }
+		G[0]->ThrowTantrum();
+		const bool bBoiler = Hotel()->IsBoilerDead();
+		const int32 Before = Hotel()->CountBroken();
+		G[1]->ThrowTantrum();
+		const int32 Pipes = Hotel()->CountBroken() - Before;
+		const int32 Cash = Hotel()->GetMoney();
+		G[2]->ThrowTantrum();
+		const int32 Fee = Cash - Hotel()->GetMoney();
+		const int32 Planks = Hotel()->CountLoosePlanks();
+		G[3]->ThrowTantrum();
+		const int32 MorePlanks = Hotel()->CountLoosePlanks() - Planks;
+		Place(HostPlayer, FVector(200, 60, 90), FVector(0, 60, 90));
+		Place(Friend, FVector(1100, 300, 90), FVector(0, 300, 90));
+		G[4]->ThrowTantrum();
+		const bool bSwapped = FVector::Dist2D(HostPlayer->GetActorLocation(), FVector(200, 60, 90)) > 200.0;
+		const int32 Ducks = Count(ERDPropKind::Duck);
+		G[5]->ThrowTantrum();
+		Check(bBoiler && Pipes == 3 && Fee == 40 && MorePlanks == 5 && bSwapped && Count(ERDPropKind::Duck) == Ducks + 8, FString::Printf(TEXT("six new tantrums (boiler %d, pipes %d, fee %d, planks %d, swapped %d, ducks %d)"), bBoiler, Pipes, Fee, MorePlanks, bSwapped, Count(ERDPropKind::Duck) - Ducks));
+	});
+
+	// ---- Cameras.
+	Step(2.5f, [this] { Place(HostPlayer, FVector(230, -300, 90), FVector(18, -300, 175)); });
+	Step(0.5f, [this] { LookAt(HostPlayer, FVector(18, -300, 172)); });
+	Step(0.8f, [this, Hotel, Find]
+	{
+		Shot(TEXT("v12_cameras"));
+		if (FParse::Param(FCommandLine::Get(), TEXT("RoomShots"))) { for (TActorIterator<ARDMonitor> It(GetWorld()); It; ++It) { Check(It->GetShots() > 2, FString::Printf(TEXT("the security screen shows pictures (%d)"), It->GetShots())); } }
+		ARDFixture* Lens = Find(ERDFixtureKind::Camera, 0);
+		Lens->UseBy(HostPlayer);
+		Check(Lens->IsLoose(), TEXT("a camera can be unplugged"));
+		Lens->UseBy(HostPlayer);
+		Check(!Lens->IsLoose(), TEXT("and plugged back in"));
+	});
+
+	// ---- Staff meeting: wrong, then right.
+	Step(0.4f, [this, Hotel, Find] { HostPlayer->Revive(); Friend->Revive(); Coins = Hotel()->GetMoney(); Hotel()->GetGuests()[0]->ForceWant(ERDWant::Story, 200.0f); Find(ERDFixtureKind::MeetingBell)->UseBy(HostPlayer); Check(Hotel()->IsMeeting(), TEXT("the gong calls a staff meeting")); });
+	Step(0.8f, [this, Boss] { Check(Boss()->GetPanel() == ERDPanel::Meeting, TEXT("everybody gets a voting card")); Tell(TEXT("Panel"), FVector(3, 0, 0)); Shot(TEXT("v13_meeting")); });
+	Step(0.5f, [this, Hotel, Boss] { Boss()->Click(ERDClick::Vote + Friend->GetStaffNumber()); Check(Hotel()->IsMeeting(), TEXT("one vote does not end it")); Coins = Hotel()->GetMoney(); Tell(TEXT("Vote"), FVector(Friend->GetStaffNumber(), 0, 0)); });
+	Step(1.0f, [this, Hotel] { Check(!Hotel()->IsMeeting() && Friend->Grab->IsPinned() && Hotel()->GetMoney() <= Coins - 60, FString::Printf(TEXT("the loser goes in the machine and an innocent one costs $60 (meeting %d, pinned %d, $%d to $%d)"), Hotel()->IsMeeting(), Friend->Grab->IsPinned(), Coins, Hotel()->GetMoney())); Hotel()->CallMeeting(HostPlayer); Check(!Hotel()->IsMeeting(), TEXT("only one meeting a night")); });
+	Step(5.0f, [this, Hotel] { Check(Hotel()->MaxPossessed() == 1 && Hotel()->Possess(Hotel()->GetGuests()[0]), TEXT("one of two can be possessed")); Check(!Hotel()->Possess(Hotel()->GetGuests()[1]), TEXT("but never everybody")); });
+	Step(0.3f, [this, Hotel]
+	{
+		ARDPlayer* Who = HostPlayer->IsPossessed() ? HostPlayer.Get() : Friend.Get();
+		Hotel()->EndPossession(Who, true);
+		// Two people voting for nobody.
+		HostPlayer->SetVote(99);
+		Hotel()->Judge();
+	});
+
+	// ---- The key, the wedding and the inspector.
+	Step(0.4f, [this, Hotel, Make] { Coins = Hotel()->GetMoney(); for (int32 i = 0; i < ARDHotel::KeysNeeded; ++i) { Make(ERDPropKind::KeyPiece, FVector(500, 200, 60)); Hotel()->FoundKey(Prop, HostPlayer); } Check(Hotel()->IsSecretOpen() && Hotel()->GetMoney() == Coins + 1500 && HostPlayer->HasCrown(), TEXT("four key pieces open the locked room, with a reward")); Place(HostPlayer, FVector(265, -60, 430), FVector(265, -500, 430)); });
+	Step(0.6f, [this] { LookAt(HostPlayer, FVector(265, -600, 390)); });
+	Step(0.4f, [this] { Shot(TEXT("v14_secret")); });
+	Step(0.4f, [this, Hotel]
+	{
+		Hotel()->SetNight(5);
+		Hotel()->StartPhase(ERDPhase::Lobby);
+		Hotel()->SetNight(5);
+		Hotel()->StartPhase(ERDPhase::Prep);
+		Hotel()->SetNight(5);
+	});
+	Step(0.4f, [this, Hotel]
+	{
+		UE_LOG(LogRoom, Display, TEXT("ROOMTEST NOTE after five nights: night %d, big night %d"), Hotel()->GetNight(), static_cast<int32>(Hotel()->GetBigNight()));
+		Hotel()->SetNight(4);
+		Hotel()->StartPhase(ERDPhase::Morning);
+		Hotel()->StartPhase(ERDPhase::Lobby);
+		Hotel()->StartPhase(ERDPhase::Prep);
+		Check(Hotel()->GetNight() == 5 && Hotel()->GetBigNight() == ERDBigNight::Wedding && Hotel()->GetGuests()[0]->GetKind() == ERDGuestKind::Bride && Hotel()->GetGuests()[1]->GetKind() == ERDGuestKind::Groom, FString::Printf(TEXT("the fifth night is a wedding (night %d)"), Hotel()->GetNight()));
+		Hotel()->StartPhase(ERDPhase::Night);
+		Coins = Hotel()->GetMoney();
+		for (int32 i = 0; i < 3; ++i) { Hotel()->WeddingNews(Hotel()->GetGuests()[0], false); }
+		const int32 Early = Hotel()->GetMoney();
+		Hotel()->WeddingNews(Hotel()->GetGuests()[1], true);
+		Check(Early == Coins && Hotel()->GetMoney() > Coins + 300, TEXT("no groom, no wedding. With him, a wedding gift"));
+		Coins = Hotel()->GetMoney();
+		Hotel()->GetRooms()[0]->BreakLamp(nullptr);
+		Hotel()->InspectNow();
+		Check(Hotel()->GetMoney() < Coins, TEXT("the health inspector fines a broken hotel"));
+	});
+
+	// ---- The report waits for each player.
+	Step(0.5f, [this, Hotel, Boss] { Boss()->ClosePanel(); Hotel()->SetGoal(ERDGoal::NoThrowing); Hotel()->Deed(ERDDeed::Tripped, HostPlayer); Hotel()->Deed(ERDDeed::PleasedGuest, Friend); Coins = HostPlayer->GetShifts(); Hotel()->StartPhase(ERDPhase::Morning); });
+	Step(1.0f, [this, Hotel, Boss] { Check(Boss()->GetPanel() == ERDPanel::Report && HostPlayer->GetShifts() == Coins + 1 && Hotel()->GetAwards().Num() > 0 && Hotel()->GetBest() == Friend, TEXT("the report opens, with awards, and the shift counts")); for (const FString& Each : Hotel()->GetReviews()) { UE_LOG(LogRoom, Display, TEXT("ROOMTEST NOTE %s"), *Each); } Shot(TEXT("v15_report")); });
+	Step(25.0f, [this, Hotel, Boss] { Check(Boss()->GetPanel() == ERDPanel::Report && Hotel()->GetPhase() == ERDPhase::Morning, TEXT("25 seconds later it is still there")); Boss()->Click(ERDClick::Close); Check(Boss()->GetPanel() == ERDPanel::None, TEXT("Dismiss closes it")); Tell(TEXT("Panel"), FVector(1, 0, 0)); });
+	Step(0.5f, [this, Hotel] { Tell(TEXT("Stock"), FVector(Hotel()->GetMeals() * 100 + Hotel()->CountBulbs(), Hotel()->CountLoosePlanks() * 100 + static_cast<int32>(Hotel()->GetGoal()) * 10 + static_cast<int32>(Hotel()->GetContract()), Hotel()->GetRating() * 100.0)); });
+	Step(25.0f, [this, Hotel] { Check(Hotel()->GetPhase() == ERDPhase::Morning, TEXT("nobody is rushed out of the morning")); Hotel()->RingBell(HostPlayer); });
+	Step(0.8f, [this, Hotel] { Check(Hotel()->IsLobby(), TEXT("the desk bell ends the shift")); Tell(TEXT("Panel"), FVector(1, 0, 0)); });
+	// ---- Voice chat with a pretend microphone: near, far, by radio, and possessed.
+	Step(0.4f, [this, Hotel] { Hotel()->StartPhase(ERDPhase::Prep); Place(HostPlayer, FVector(300, 300, 90), FVector(700, 300, 90)); Place(Friend, FVector(700, 300, 90), FVector(300, 300, 90)); URDMic::Get(this)->PretendSpeech(true); URDControls::Me().Voice = 1; Tell(TEXT("Hush")); });
+	Step(0.4f, [this] { HostPlayer->StartTalk(); });
+	Step(1.5f, [this] { HostPlayer->StopTalk(); });
+	Step(0.5f, [this] { Tell(TEXT("Voice"), FVector(1, 0, 0)); });
+	Step(0.4f, [this] { Tell(TEXT("Hush")); Place(HostPlayer, FVector(1050, -400, 90), FVector(700, 300, 90)); Place(Friend, FVector(-1300, 0, 90), FVector(300, 300, 90)); });
+	Step(0.2f, [this] { HostPlayer->StartTalk(); });
+	Step(0.8f, [this] { HostPlayer->StopTalk(); });
+	Step(0.4f, [this] { Tell(TEXT("Voice"), FVector(0, 0, 0)); });
+	Step(0.4f, [this] { HostPlayer->StartRadio(); });
+	Step(1.5f, [this] { HostPlayer->StopRadio(); });
+	Step(0.5f, [this] { Tell(TEXT("Voice"), FVector(1, 0, 1)); });
+	Step(0.4f, [this, Hotel] { Tell(TEXT("Hush")); HostPlayer->BecomePossessed(Hotel()->GetGuests().IsEmpty() ? nullptr : Hotel()->GetGuests()[0].Get()); });
+	Step(0.3f, [this] { HostPlayer->StartRadio(); });
+	Step(1.5f, [this] { HostPlayer->StopRadio(); });
+	Step(0.5f, [this] { Tell(TEXT("Voice"), FVector(1, 1, 1)); });
+	Step(0.4f, [this, Hotel] { Hotel()->EndPossession(HostPlayer, true); URDControls::Me().Voice = 0; HostPlayer->StartRadio(); Tell(TEXT("Hush")); });
+	Step(1.0f, [this] { HostPlayer->StopRadio(); URDMic::Get(this)->PretendSpeech(false); Tell(TEXT("Voice"), FVector(0, 0, 0)); });
+	Step(0.5f, [Hotel] { Hotel()->StartPhase(ERDPhase::Lobby); });
+	// ---- Unlockables, and the new uniforms next to each other.
+	Step(0.5f, [this]
+	{
+		HostPlayer->SetCareer(0, false);
+		Check(!HostPlayer->PickUniform(12) && !HostPlayer->MayWearHat(6), TEXT("special uniforms and hats have to be earned"));
+		HostPlayer->SetCareer(50, true);
+		Friend->SetCareer(50, true);
+		Dummy->SetCareer(50, true);
+		int32 i = 0;
+		for (ARDPlayer* Each : { Friend.Get(), Dummy.Get() })
+		{
+			FRDLook Outfit;
+			Outfit.Hat = i ? 10 : 6;
+			Each->Introduce(FString(), 12 + i, Outfit);
+			Place(Each, FVector(280 + 130 * i, 1010, 90), FVector(280 + 130 * i, 700, 90));
+			++i;
+		}
+		Place(HostPlayer, FVector(345, 760, 90), FVector(345, 1010, 90));
+		LookAt(HostPlayer, FVector(345, 1010, 100));
+	});
+	Step(0.6f, [this] { Check(HostPlayer->PickUniform(15) && Friend->GetStaffNumber() == 12, TEXT("and then they can be worn")); Shot(TEXT("v16_hats")); });
+	Step(1.0f, [this] { Tell(TEXT("Quit")); });
+	Step(1.5f, [this] { UE_LOG(LogRoom, Display, TEXT("ROOMTEST DONE [host]")); FPlatformMisc::RequestExit(false); });
 }
 
 // ---------------------------------------------------------------- A whole night at the hotel
@@ -619,7 +964,7 @@ void ARDSelfTest::BuildLobbySteps()
 	{
 		int32 Open = 0;
 		for (TActorIterator<ARDFixture> It(GetWorld()); It; ++It) { Open += It->Kind == ERDFixtureKind::HotelGate && !It->IsShut(); }
-		Check(Hotel()->GetPhase() == ERDPhase::Prep && Open == 4 && Find(ERDFixtureKind::LockerGate)->IsShut(), TEXT("the sign opens the hotel and shuts the locker room"));
+		Check(Hotel()->GetPhase() == ERDPhase::Prep && Open == 5 && Find(ERDFixtureKind::LockerGate)->IsShut(), TEXT("the sign opens the hotel and shuts the locker room"));
 		Check(!Hotel()->IsOffLimits(Friend->GetActorLocation()), TEXT("nobody is left behind in the locker room"));
 		Check(!Friend->IsReady() && HostPlayer->GetHoops() == 0, TEXT("everything from the lobby is reset"));
 		const int32 Before = HostPlayer->GetStaffNumber();
@@ -961,8 +1306,10 @@ void ARDSelfTest::BuildHotelSteps()
 	Step(0.8f, [this] { LookAt(HostPlayer, Friend->GetActorLocation()); });
 	Step(0.5f, [this] { Shot(TEXT("h7b_dead")); Tell(TEXT("Dead"), FVector(HostPlayer->IsDead(), 0, 0)); Place(Friend, FVector(480, 100, 90), FVector(300, 100, 90)); });
 	Step(0.8f, [this] { LookAt(HostPlayer, Friend->GetActorLocation()); HostPlayer->PressGrab(); });
-	Step(0.4f, [this] { Check(!HostPlayer->GetCarried(), TEXT("a ghost bellhop cannot pick anything up")); HostPlayer->Wash(); });
-	Step(0.6f, [this] { Check(!HostPlayer->IsDead(), TEXT("the washing machine brings them back")); Tell(TEXT("Dead"), FVector(HostPlayer->IsDead(), 0, 0)); });
+	Step(0.4f, [this] { Check(!HostPlayer->GetCarried(), TEXT("a ghost bellhop cannot pick anything up")); HostPlayer->Wash(); Check(HostPlayer->IsDead(), TEXT("washing does not bring the dead back")); });
+	Step(0.6f, [this, Hotel, Fixture] { Hotel()->Earn(200); Coins = Hotel()->GetMoney(); HostPlayer->Grab->LastHolder = Friend; HostPlayer->Grab->ReleasedAt = GetWorld()->GetTimeSeconds(); HostPlayer->TeleportTo(Fixture(ERDFixtureKind::MedBed)->GetActorLocation() + FVector(0, 0, 150), FRotator::ZeroRotator, false, true); });
+	Step(1.0f, [this] { Shot(TEXT("h7e_medbay")); });
+	Until(6.0f, [this] { return !HostPlayer->IsDead(); }, [this, Hotel] { Check(!HostPlayer->IsDead() && Hotel()->GetMoney() == Coins - Hotel()->ReviveFee(), TEXT("the medical bay revives a colleague for money")); Tell(TEXT("Dead"), FVector(HostPlayer->IsDead(), 0, 0)); });
 
 	// Power cut, then the morning.
 	Step(3.0f, [this, Hotel] { Hotel()->SetPower(false, nullptr); Place(HostPlayer, FVector(-100, 0, 90), FVector(-900, 0, 90)); });
@@ -975,25 +1322,27 @@ void ARDSelfTest::BuildHotelSteps()
 	Step(0.3f, [this, Hotel, Fixture]
 	{
 		Check(!Hotel()->IsBankrupt(), FString::Printf(TEXT("rent is paid ($%d left)"), Hotel()->GetMoney()));
-		Hotel()->Earn(500);
-		const FVector Board = Fixture(ERDFixtureKind::Upgrade)->GetActorLocation();
-		Place(HostPlayer, FVector(Board.X, Board.Y - 170, 90), Board);
+		CastChecked<ARDController>(HostPlayer->GetController())->ClosePanel();
+		Hotel()->Earn(1500);
+		const FVector Desk = Fixture(ERDFixtureKind::Computer)->GetActorLocation();
+		Place(HostPlayer, FVector(Desk.X - 170, Desk.Y, 90), Desk);
 	});
-	Step(0.5f, [this, Hotel, Fixture] { LookAt(HostPlayer, Fixture(ERDFixtureKind::Upgrade)->GetActorLocation()); Coins = Hotel()->GetMoney(); });
+	Step(0.5f, [this, Hotel, Fixture] { LookAt(HostPlayer, Fixture(ERDFixtureKind::Computer)->GetActorLocation() + FVector(0, 0, 25)); Coins = Hotel()->GetMoney(); });
 	Step(0.4f, [this] { HostPlayer->PressUse(); });
-	Step(0.5f, [this, Hotel, Fixture] { const ERDUpgrade What = Fixture(ERDFixtureKind::Upgrade)->Sells; Check(Hotel()->Level(What) == 1 && Hotel()->GetMoney() < Coins, TEXT("an upgrade can be bought from its board")); });
+	Step(0.5f, [this, Hotel] { ARDController* Boss = CastChecked<ARDController>(HostPlayer->GetController()); Check(Boss->GetPanel() == ERDPanel::Computer, TEXT("the reception computer opens")); Shot(TEXT("ha_computer")); Boss->Click(ERDClick::Upgrade + static_cast<int32>(ERDUpgrade::Coffee)); });
+	Step(0.5f, [this, Hotel] { Check(Hotel()->Level(ERDUpgrade::Coffee) == 1 && Hotel()->GetMoney() < Coins, TEXT("an upgrade can be bought on the computer")); CastChecked<ARDController>(HostPlayer->GetController())->ClosePanel(); });
 	Step(0.2f, [this, Hotel] { Hotel()->RingBell(HostPlayer); Check(Hotel()->IsLobby(), TEXT("clocking off closes the hotel again")); Hotel()->StartPhase(ERDPhase::Prep); });
 	Step(1.0f, [this, Hotel] { Shot(TEXT("hb_shop")); Check(Hotel()->GetTwist() != ERDTwist::None, FString::Printf(TEXT("the second night has a twist (%s)"), *ARDHotel::TwistText(Hotel()->GetTwist()))); });
 	Step(0.8f, [this, Hotel, Compare] { Check(Hotel()->GetPhase() == ERDPhase::Prep && Hotel()->GetNight() == 2, TEXT("the next night begins")); TSet<ARDRoom*> Booked; TSet<ERDWant> Wishes; TSet<ERDGuestKind> Kinds; bool bEasy = false; for (ARDGhost* Each : Hotel()->GetGuests()) { Booked.Add(Each->GetRoom()); Wishes.Add(Each->FirstWish()); Kinds.Add(Each->GetKind()); bEasy |= Each->IsRoomReady() && Each->FirstWish() != ERDWant::Dark; } Check(Booked.Num() == 3 && Wishes.Num() == 3 && Kinds.Num() == 3 && !bEasy, TEXT("new bookings: three rooms, guests and wishes, none ready yet")); Compare(TEXT("Night2")); });
 	// MORE ROOMS, twice: every bedroom opens and two more guests come.
-	Step(0.3f, [this, Hotel] { Hotel()->Earn(3000); Coins = Hotel()->GetMoney(); Hotel()->Buy(ERDUpgrade::Rooms, HostPlayer); Hotel()->Buy(ERDUpgrade::Rooms, HostPlayer); Hotel()->Buy(ERDUpgrade::Rooms, HostPlayer); Hotel()->StartPhase(ERDPhase::Lobby); Hotel()->StartPhase(ERDPhase::Prep); });
+	Step(0.3f, [this, Hotel] { Hotel()->Earn(6000); Coins = Hotel()->GetMoney(); Hotel()->Buy(ERDUpgrade::Rooms, HostPlayer); Hotel()->Buy(ERDUpgrade::Rooms, HostPlayer); Hotel()->Buy(ERDUpgrade::Rooms, HostPlayer); Hotel()->StartPhase(ERDPhase::Lobby); Hotel()->StartPhase(ERDPhase::Prep); });
 	Step(0.8f, [this, Hotel]
 	{
 		int32 Shut = 0;
 		for (const ARDRoom* Each : Hotel()->GetRooms()) { Shut += Each->IsClosed(); }
 		Check(Hotel()->Level(ERDUpgrade::Rooms) == 2 && Hotel()->GetMoney() < Coins && Shut == 0 && Hotel()->GetGuests().Num() == 5, FString::Printf(TEXT("buying more rooms opens them all and brings 5 guests (%d shut, %d guests)"), Shut, Hotel()->GetGuests().Num()));
 	});
-	Step(0.3f, [this, Hotel] { Hotel()->Earn(-9000); Hotel()->StartPhase(ERDPhase::Morning); });
+	Step(0.3f, [this, Hotel] { Hotel()->Earn(-20000); Hotel()->StartPhase(ERDPhase::Morning); });
 	Step(0.5f, [this, Hotel] { Check(Hotel()->IsBankrupt(), TEXT("missing the rent means bankruptcy")); Shot(TEXT("hc_bankrupt")); Hotel()->RingBell(HostPlayer); Hotel()->StartPhase(ERDPhase::Prep); });
 	Step(0.5f, [this, Hotel, Compare] { Check(Hotel()->GetNight() == 1 && Hotel()->GetMoney() == 0 && Hotel()->Level(ERDUpgrade::Coffee) == 0, TEXT("a bankrupt hotel starts again from the first night")); Check(Hotel()->GetRooms()[7]->IsClosed() && Hotel()->GetGuests().Num() == 3, TEXT("and its extra rooms are locked again")); Compare(TEXT("Again")); });
 	Step(0.5f, [this, Hotel]

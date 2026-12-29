@@ -1,4 +1,5 @@
 #include "RDFixture.h"
+#include "RDController.h"
 #include "RDGhost.h"
 #include "RDGrabbable.h"
 #include "RDHotel.h"
@@ -85,6 +86,7 @@ void ARDFixture::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ARDFixture, bCooking);
 	DOREPLIFETIME(ARDFixture, Damage);
 	DOREPLIFETIME(ARDFixture, bLoose);
+	DOREPLIFETIME(ARDFixture, Nails);
 }
 
 void ARDFixture::OnConstruction(const FTransform& Transform)
@@ -112,6 +114,12 @@ void ARDFixture::Dress()
 		{ 0, FVector(1.00, 1.00, 1.00), FVector(0, 0, 0), FLinearColor(0.05f, 0.12f, 0.20f), 1, FVector(0.01, 0.01, 0.01), FVector(0, 0, 0) },	// Shutter to the locker room
 		{ 0, FVector(0.42, 0.46, 1.90), FVector(0, 0, 95), FLinearColor(0.5f, 0.5f, 0.5f), 1, FVector(0.09, 0.09, 0.09), FVector(23, 15, 100) },	// Locker
 		{ 0, FVector(0.06, 0.62, 0.34), FVector(0, 0, 0), FLinearColor(0.16f, 0.07f, 0.03f), 1, FVector(0.12, 0.12, 0.12), FVector(5, 0, 7) },	// Wardrobe
+		{ 0, FVector(0.34, 0.52, 0.42), FVector(0, 0, 25), FLinearColor(0.50f, 0.46f, 0.36f), 0, FVector(0.02, 0.42, 0.30), FVector(17.5, 0, 27) },	// Reception computer
+		{ 0, FVector(2.10, 0.95, 0.50), FVector(0, 0, 25), FLinearColor(0.75f, 0.78f, 0.80f), 1, FVector(0.16, 0.16, 0.16), FVector(-108, 0, 95) },	// Bed in the medical bay
+		{ 0, FVector(1.30, 0.34, 0.03), FVector(0, 0, 1), FLinearColor(0.10f, 0.045f, 0.018f), 1, FVector(0.05, 0.05, 0.05), FVector(56, 0, 3) },	// Floor plank
+		{ 2, FVector(0.70, 0.70, 0.06), FVector(6, 0, 0), FLinearColor(0.60f, 0.38f, 0.06f), 1, FVector(0.20, 0.20, 0.20), FVector(9, 0, 0) },	// The gong for staff meetings
+		{ 0, FVector(0.34, 0.16, 0.16), FVector(0, 0, 0), FLinearColor(0.20f, 0.21f, 0.23f), 1, FVector(0.07, 0.07, 0.07), FVector(18, 0, 6) },	// Security camera
+		{ 0, FVector(0.08, 1.60, 2.35), FVector(0, 0, 0), FLinearColor(0.09f, 0.02f, 0.02f), 1, FVector(0.12, 0.12, 0.12), FVector(7, 58, -12) },	// The door that says DO NOT ENTER
 	};
 	const FLookInfo& Info = Looks[static_cast<int32>(Kind)];
 	Main->SetStaticMesh(Shapes[Info.MainShape]);
@@ -142,14 +150,31 @@ void ARDFixture::Dress()
 		Stuff->SetVectorParameterValue(TEXT("Color"), bFire ? (i % 2 ? FLinearColor(3.0f, 0.7f, 0.05f) : FLinearColor(3.0f, 0.25f, 0.02f)) : Kind == ERDFixtureKind::Boiler ? FLinearColor(0.5f, 0.5f, 0.55f) : FLinearColor(0.08f, 0.25f, 0.55f));
 		Mess[i]->SetMaterial(0, Stuff);
 	}
-	Drum->SetCollisionEnabled(bWasher ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	const bool bBed = Kind == ERDFixtureKind::MedBed;
+	Drum->SetCollisionEnabled(bWasher || bBed ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	if (bBed)
+	{
+		Drum->SetRelativeLocation(FVector(0, 0, 110));
+		Drum->SetBoxExtent(FVector(95, 45, 55));
+	}
+	if (Kind == ERDFixtureKind::MeetingBell)
+	{
+		Main->SetRelativeRotation(FRotator(90, 0, 0));
+	}
+	if (Kind == ERDFixtureKind::Plank)
+	{
+		// Something to point at, but nothing to stand on or bump into.
+		Main->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Main->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Main->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	}
 }
 
 void ARDFixture::BeginPlay()
 {
 	Super::BeginPlay();
 	Dress();
-	if (HasAuthority() && Kind == ERDFixtureKind::Washer)
+	if (HasAuthority() && (Kind == ERDFixtureKind::Washer || Kind == ERDFixtureKind::MedBed))
 	{
 		Drum->OnComponentBeginOverlap.AddDynamic(this, &ARDFixture::OnEnter);
 	}
@@ -206,6 +231,7 @@ void ARDFixture::Repair()
 {
 	Damage = 0;
 	bLoose = false;
+	Nails = 0;
 	Saboteur = nullptr;
 	ForceNetUpdate();
 	if (ARDHotel* Hotel = ARDHotel::Get(this))
@@ -237,8 +263,19 @@ FString ARDFixture::Hint(const ARDPlayer* Viewer) const
 		}
 		return bLoose ? TEXT("it is rattling! Tighten it, quick") : Kind == ERDFixtureKind::Pipe ? TEXT("a pipe. It looks fine, for now") : TEXT("the boiler. It looks fine, for now");
 	}
+	const bool bEvil = Viewer && Viewer->IsPossessed();
 	switch (Kind)
 	{
+	case ERDFixtureKind::Computer: return Hotel && Hotel->IsOpen() ? TEXT("use the reception computer") : FString();
+	case ERDFixtureKind::MedBed:
+	{
+		const ARDPlayer* Patient = Viewer && Viewer->GetCarried() ? Cast<ARDPlayer>(Viewer->GetCarried()->GetOwner()) : nullptr;
+		return bWashing ? FString(TEXT("the patient is being put back together")) : Patient && Patient->IsDead() && Hotel ? FString::Printf(TEXT("revive %s for $%d"), *Patient->StaffName(), Hotel->ReviveFee()) : FString(TEXT("medical bay. Carry dead colleagues here"));
+	}
+	case ERDFixtureKind::Plank: return bLoose ? FString::Printf(TEXT("hammer this plank down (%d more)"), 3 - Nails) : bEvil ? FString(TEXT("loosen this plank. Somebody will trip")) : FString();
+	case ERDFixtureKind::MeetingBell: return TEXT("call a staff meeting (once a night)");
+	case ERDFixtureKind::Camera: return !Hotel || Hotel->Level(ERDUpgrade::Cameras) == 0 ? FString() : bLoose ? FString(TEXT("plug the camera back in")) : FString(TEXT("unplug this camera (suspicious)"));
+	case ERDFixtureKind::SecretGate: return !Hotel || Hotel->IsSecretOpen() ? FString() : FString::Printf(TEXT("locked. It needs a very old key (%d of %d pieces)"), Hotel->GetKeyPieces(), ARDHotel::KeysNeeded);
 	case ERDFixtureKind::LightSwitch: return Room && Room->IsLampBroken() ? TEXT("the bulb is broken, bring a new one") : TEXT("light switch");
 	case ERDFixtureKind::Thermostat: return Room && Room->IsCold() ? TEXT("heating on") : TEXT("freeze the room");
 	case ERDFixtureKind::FuseBox: return Hotel && Hotel->HasPower() ? TEXT("cut the power (why would you?)") : TEXT("turn the power back on");
@@ -255,14 +292,14 @@ FString ARDFixture::Hint(const ARDPlayer* Viewer) const
 	case ERDFixtureKind::Locker:
 	{
 		const ARDPlayer* Wearer = ARDPlayer::WhoWears(this, Slot, nullptr);
-		return Wearer == Viewer && Viewer ? FString::Printf(TEXT("%s. You are wearing this one"), *ARDPlayer::UniformName(Slot)) : Wearer ? FString::Printf(TEXT("%s is taken by %s"), *ARDPlayer::UniformName(Slot), *Wearer->StaffName()) : FString::Printf(TEXT("wear %s"), *ARDPlayer::UniformName(Slot));
+		return Wearer == Viewer && Viewer ? FString::Printf(TEXT("%s. You are wearing this one"), *ARDPlayer::UniformName(Slot)) : Wearer ? FString::Printf(TEXT("%s is taken by %s"), *ARDPlayer::UniformName(Slot), *Wearer->StaffName()) : Viewer && Viewer->GetShifts() < ARDPlayer::UniformNeeds(Slot) ? FString::Printf(TEXT("%s. Finish %d shifts to wear it (you have %d)"), *ARDPlayer::UniformName(Slot), ARDPlayer::UniformNeeds(Slot), Viewer->GetShifts()) : FString::Printf(TEXT("wear %s"), *ARDPlayer::UniformName(Slot));
 	}
 	case ERDFixtureKind::Wardrobe:
 	{
 		FRDLook Look = Viewer ? Viewer->GetLook() : FRDLook();
 		return FString::Printf(TEXT("change %s"), *ARDPlayer::LookText(Slot, Look.Slot(Slot)));
 	}
-	case ERDFixtureKind::Cooker: return bCooking ? TEXT("dinner is on its way. Stand by to catch it") : Hotel && !Hotel->HasPower() ? TEXT("the cooker needs power") : TEXT("cook a dinner");
+	case ERDFixtureKind::Cooker: return bCooking ? FString(TEXT("dinner is on its way. Stand by to catch it")) : Hotel && !Hotel->HasPower() ? FString(TEXT("the cooker needs power")) : Hotel && Hotel->IsOpen() && Hotel->GetMeals() <= 0 ? FString(TEXT("no food left. Order some on the reception computer")) : Hotel && Hotel->IsOpen() ? FString::Printf(TEXT("cook a dinner (food for %d left)"), Hotel->GetMeals()) : FString(TEXT("cook a dinner"));
 	default: return FString();
 	}
 }
@@ -299,6 +336,59 @@ void ARDFixture::UseBy(ARDPlayer* Who)
 		}
 		return;
 	}
+	if (Kind == ERDFixtureKind::Plank)
+	{
+		if (bLoose)
+		{
+			ARDHotel::Noise(this, ERDNoise::Hammer, GetActorLocation());
+			if (++Nails >= 3)
+			{
+				Repair();
+				if (Hotel)
+				{
+					Hotel->Earn(5);
+					Hotel->Deed(ERDDeed::Repaired, Who);
+					Hotel->Say(TEXT("Plank fixed. Something creaks somewhere else."));
+				}
+			}
+			ForceNetUpdate();
+		}
+		else if (Who && Who->IsPossessed() && Hotel)
+		{
+			ARDHotel::Noise(this, ERDNoise::Creak, GetActorLocation());
+			Loosen(Who);
+			Hotel->Deed(ERDDeed::LoosenedPlank, Who);
+		}
+		return;
+	}
+	if (Kind == ERDFixtureKind::MeetingBell || Kind == ERDFixtureKind::SecretGate || Kind == ERDFixtureKind::MedBed || Kind == ERDFixtureKind::Camera || Kind == ERDFixtureKind::Computer)
+	{
+		if (!Hotel || !Hotel->IsOpen())
+		{
+			return;
+		}
+		ARDPlayer* Patient = Who && Who->GetCarried() ? Cast<ARDPlayer>(Who->GetCarried()->GetOwner()) : nullptr;
+		switch (Kind)
+		{
+		case ERDFixtureKind::MeetingBell: Hotel->CallMeeting(Who); break;
+		case ERDFixtureKind::MedBed: if (Patient && Patient->IsDead()) { Patient->Grab->Release(FVector::ZeroVector); Admit(Patient, Who); } break;
+		case ERDFixtureKind::Computer: ARDHotel::Noise(this, ERDNoise::Click, GetActorLocation()); if (ARDController* Boss = Who ? Cast<ARDController>(Who->GetController()) : nullptr) { Boss->ClientOpenComputer(); } break;
+		case ERDFixtureKind::SecretGate: ARDHotel::Noise(this, ERDNoise::Moan, GetActorLocation()); break;
+		default:
+			if (Hotel->Level(ERDUpgrade::Cameras) > 0)
+			{
+				ARDHotel::Noise(this, ERDNoise::Click, GetActorLocation());
+				bLoose = !bLoose;
+				ForceNetUpdate();
+				if (bLoose)
+				{
+					Hotel->Deed(ERDDeed::UnpluggedCamera, Who);
+				}
+			}
+			break;
+		}
+		return;
+	}
 	if (Hotel && Room && (Kind == ERDFixtureKind::LightSwitch || Kind == ERDFixtureKind::Thermostat))
 	{
 		for (const ARDGhost* Guest : Hotel->GetGuests())
@@ -318,13 +408,13 @@ void ARDFixture::UseBy(ARDPlayer* Who)
 	case ERDFixtureKind::FuseBox: if (Hotel) { Hotel->SetPower(!Hotel->HasPower(), Who); } break;
 	case ERDFixtureKind::Bell: if (Hotel) { Hotel->RingBell(Who); } break;
 	case ERDFixtureKind::Upgrade: if (Hotel) { Hotel->Buy(Sells, Who); } break;
-	case ERDFixtureKind::Cooker: StartCooking(); break;
+	case ERDFixtureKind::Cooker: StartCooking(); if (bCooking) { Chef = Who; } break;
 	case ERDFixtureKind::Sign: if (Hotel) { Hotel->FlipSign(Who); } break;
 	case ERDFixtureKind::Locker:
 		if (Hotel && Hotel->IsLobby() && Who && !Who->PickUniform(Slot))
 		{
 			const ARDPlayer* Wearer = ARDPlayer::WhoWears(this, Slot, Who);
-			Hotel->Say(FString::Printf(TEXT("%s already wears %s"), Wearer ? *Wearer->StaffName() : TEXT("Somebody"), *ARDPlayer::UniformName(Slot)));
+			Hotel->Say(Wearer ? FString::Printf(TEXT("%s already wears %s"), *Wearer->StaffName(), *ARDPlayer::UniformName(Slot)) : FString::Printf(TEXT("%s has to be earned: %d finished shifts"), *ARDPlayer::UniformName(Slot), ARDPlayer::UniformNeeds(Slot)));
 		}
 		break;
 	case ERDFixtureKind::Wardrobe: if (Hotel && Hotel->IsLobby() && Who) { Who->ChangeLook(Slot); } break;
@@ -334,9 +424,14 @@ void ARDFixture::UseBy(ARDPlayer* Who)
 
 void ARDFixture::StartCooking()
 {
-	const ARDHotel* Hotel = ARDHotel::Get(this);
+	ARDHotel* Hotel = ARDHotel::Get(this);
 	if (bCooking || !Hotel || !Hotel->HasPower())
 	{
+		return;
+	}
+	if (Hotel->IsOpen() && !Hotel->TakeMeal(bCheapMeal))
+	{
+		Hotel->Say(TEXT("The larder is empty. Order food on the reception computer, then bring the box here."));
 		return;
 	}
 	bCooking = true;
@@ -372,10 +467,70 @@ void ARDFixture::ServeDinner()
 	if (ARDProp* Dinner = GetWorld()->SpawnActorDeferred<ARDProp>(ARDProp::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 	{
 		Dinner->Kind = ERDPropKind::Dinner;
+		Dinner->bCheap = bCheapMeal;
+		Dinner->Cook = Chef;
 		Dinner->FinishSpawning(Where);
 		Dinner->Mesh->SetPhysicsLinearVelocity(GetActorForwardVector().RotateAngleAxis(FMath::FRandRange(-30.0f, 30.0f), FVector::UpVector) * 190.0f + FVector(0, 0, 420));
 	}
 	ARDHotel::Noise(this, ERDNoise::Bell, GetActorLocation());
+	if (ARDHotel* Hotel = ARDHotel::Get(this))
+	{
+		Hotel->Deed(ERDDeed::Cooked, Chef.Get());
+	}
+	Chef = nullptr;
+}
+
+bool ARDFixture::Throw(ARDPlayer* Who)
+{
+	if (bWashing || Who->Grab->IsPinned())
+	{
+		return false;
+	}
+	bWashing = true;
+	ARDHotel::Noise(this, ERDNoise::Wash, GetActorLocation());
+	Laundry = Who;
+	Who->Grab->Pin(GetActorTransform().TransformPosition(FVector(-10, 0, 115)));
+	FTimerHandle Timer;
+	GetWorldTimerManager().SetTimer(Timer, this, &ARDFixture::FinishWash, 2.6f, false);
+	return true;
+}
+
+void ARDFixture::Admit(ARDPlayer* Who, ARDPlayer* By)
+{
+	ARDHotel* Hotel = ARDHotel::Get(this);
+	if (bWashing || !Hotel || !Who->IsDead())
+	{
+		return;
+	}
+	const int32 Fee = Hotel->ReviveFee();
+	if (Hotel->GetMoney() < Fee)
+	{
+		Hotel->Say(FString::Printf(TEXT("Reviving %s costs $%d, and you do not have it. They will get over it by themselves."), *Who->StaffName(), Fee));
+		return;
+	}
+	Hotel->Earn(-Fee);
+	bWashing = true;
+	ForceNetUpdate();
+	Laundry = Who;
+	ARDHotel::Noise(this, ERDNoise::PowerUp, GetActorLocation());
+	Hotel->Say(FString::Printf(TEXT("%s is being put back together. $%d, and no questions."), *Who->StaffName(), Fee));
+	Who->Grab->Pin(GetActorTransform().TransformPosition(FVector(0, 0, 118)));
+	FTimerHandle Timer;
+	GetWorldTimerManager().SetTimer(Timer, this, &ARDFixture::FinishTreatment, TreatTime, false);
+}
+
+void ARDFixture::FinishTreatment()
+{
+	bWashing = false;
+	ForceNetUpdate();
+	NextWash = GetWorld()->GetTimeSeconds() + 1.5;
+	if (ARDPlayer* Who = Laundry.Get())
+	{
+		Who->Revive();
+		Who->Grab->Release(GetActorRotation().RotateVector(FVector(0, 260, 200)));
+		ARDHotel::Noise(this, ERDNoise::Bell, GetActorLocation());
+	}
+	Laundry = nullptr;
 }
 
 void ARDFixture::OnEnter(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, int32 Index, bool bSweep, const FHitResult& Hit)
@@ -385,12 +540,30 @@ void ARDFixture::OnEnter(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveCom
 	{
 		return;
 	}
-	bWashing = true;
-	ARDHotel::Noise(this, ERDNoise::Wash, GetActorLocation());
-	Laundry = Who;
-	Who->Grab->Pin(GetActorTransform().TransformPosition(FVector(-10, 0, 115)));
-	FTimerHandle Timer;
-	GetWorldTimerManager().SetTimer(Timer, this, &ARDFixture::FinishWash, 2.6f, false);
+	ARDHotel* Hotel = ARDHotel::Get(this);
+	if (Kind == ERDFixtureKind::MedBed)
+	{
+		ARDPlayer* By = Who->Grab->LastHolder.Get();
+		const bool bBrought = By && By != Who && GetWorld()->GetTimeSeconds() - Who->Grab->ReleasedAt < 5.0;
+		if (Who->IsDead() && bBrought)
+		{
+			// Not from inside the bump that told us.
+			GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Who, By] { if (IsValid(Who) && IsValid(By) && !Who->Grab->IsHeld()) { Admit(Who, By); } }));
+		}
+		else if (Who->IsDead() && Hotel)
+		{
+			NextWash = GetWorld()->GetTimeSeconds() + 3.0;
+			Hotel->Say(TEXT("The dead cannot sign their own forms. Somebody has to carry you here."));
+		}
+		return;
+	}
+	if (Hotel && Hotel->IsWashingOff())
+	{
+		NextWash = GetWorld()->GetTimeSeconds() + 3.0;
+		Hotel->Say(TEXT("Out of order tonight. It is in the contract."));
+		return;
+	}
+	Throw(Who);
 }
 
 void ARDFixture::FinishWash()
@@ -421,7 +594,7 @@ void ARDFixture::Tick(float DeltaSeconds)
 	if (HasAuthority() && Hotel)
 	{
 		const double Now = GetWorld()->GetTimeSeconds();
-		if (bLoose && Now > BreakAt)
+		if (bLoose && CanBreak() && Now > BreakAt)
 		{
 			Break(Saboteur.Get());
 		}
@@ -480,7 +653,34 @@ void ARDFixture::Tick(float DeltaSeconds)
 		const ARDPlayer* Wearer = ARDPlayer::WhoWears(this, Slot, nullptr);
 		Colour = Wearer ? Red : Green;
 		Words->SetRelativeLocation(FVector(22, 0, 150));
-		Write(Wearer ? Wearer->StaffName().Left(9) : FString(), Slot == 9 || Slot == 2 ? FColor(20, 20, 20) : FColor::White, 7.5f);
+		Write(Wearer ? Wearer->StaffName().Left(9) : ARDPlayer::UniformNeeds(Slot) > 0 ? FString::Printf(TEXT("%d shifts"), ARDPlayer::UniformNeeds(Slot)) : FString(), Slot == 9 || Slot == 2 ? FColor(20, 20, 20) : FColor::White, 7.5f);
+		break;
+	}
+	case ERDFixtureKind::Computer:
+		// It hums, it glows, it was new in 1996.
+		Colour = !Hotel || !Hotel->HasPower() ? FLinearColor(0.02f, 0.05f, 0.06f) : FMath::Frac(GetWorld()->GetTimeSeconds() * 0.7) < 0.5 ? FLinearColor(0.05f, 0.75f, 0.70f) : FLinearColor(0.04f, 0.60f, 0.62f);
+		break;
+	case ERDFixtureKind::MedBed: Colour = bWashing ? Red : Green; break;
+	case ERDFixtureKind::Plank:
+		Colour = FLinearColor(0.45f, 0.45f, 0.45f);
+		Knob->SetVisibility(bLoose);
+		Main->SetRelativeLocationAndRotation(FVector(0, 0, bLoose ? 7.0 : 1.0), bLoose ? FRotator(6.0, 0.0, 3.0) : FRotator::ZeroRotator);
+		break;
+	case ERDFixtureKind::MeetingBell: Colour = FLinearColor(0.75f, 0.5f, 0.1f); break;
+	case ERDFixtureKind::Camera:
+	{
+		const bool bOwned = Hotel && Hotel->Level(ERDUpgrade::Cameras) > 0;
+		Main->SetVisibility(bOwned);
+		Knob->SetVisibility(bOwned && (bLoose || FMath::Frac(GetWorld()->GetTimeSeconds()) < 0.6));
+		Colour = bLoose ? FLinearColor(0.03f, 0.03f, 0.03f) : Red;
+		break;
+	}
+	case ERDFixtureKind::SecretGate:
+	{
+		const bool bShow = !Hotel || !Hotel->IsSecretOpen();
+		Main->SetVisibility(bShow);
+		Knob->SetVisibility(bShow);
+		Main->SetCollisionEnabled(bShow ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		break;
 	}
 	case ERDFixtureKind::Wardrobe: Colour = FLinearColor(0.8f, 0.55f, 0.05f); break;

@@ -9,7 +9,7 @@ class ARDPlayer;
 class ARDRoom;
 
 UENUM(BlueprintType)
-enum class ERDFixtureKind : uint8 { LightSwitch, Thermostat, FuseBox, Bell, Washer, Upgrade, Cooker, Pipe, Boiler, Sign, HotelGate, LockerGate, Locker, Wardrobe };
+enum class ERDFixtureKind : uint8 { LightSwitch, Thermostat, FuseBox, Bell, Washer, Upgrade, Cooker, Pipe, Boiler, Sign, HotelGate, LockerGate, Locker, Wardrobe, Computer, MedBed, Plank, MeetingBell, Camera, SecretGate };
 
 /** Something fixed in place that you use, or in the washing machine's case, get thrown into. */
 UCLASS()
@@ -38,6 +38,11 @@ public:
 	/** Host only. */
 	void UseBy(ARDPlayer* Who);
 	bool IsWashing() const { return bWashing; }
+	/** Host only: the staff meeting has spoken. */
+	bool Throw(ARDPlayer* Who);
+	/** Host only: a dead colleague gets treated here, for money. */
+	void Admit(ARDPlayer* Who, ARDPlayer* By);
+	static constexpr float TreatTime = 3.5f;
 	bool IsCooking() const { return bCooking; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "Room") ERDFixtureKind Kind = ERDFixtureKind::LightSwitch;
@@ -50,6 +55,10 @@ public:
 private:
 	UFUNCTION() void OnEnter(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, int32 Index, bool bSweep, const FHitResult& Hit);
 	void FinishWash();
+	void FinishTreatment();
+	UPROPERTY(Replicated) int32 Nails = 0;
+	TWeakObjectPtr<ARDPlayer> Chef;
+	bool bCheapMeal = false;
 	void StartCooking();
 	void ServeDinner();
 	void Dress();

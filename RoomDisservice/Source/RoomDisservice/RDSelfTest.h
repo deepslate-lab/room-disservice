@@ -26,6 +26,8 @@ private:
 	void BuildSteps();
 	void BuildHotelSteps();
 	void BuildLobbySteps();
+	/** Everything new in version 4. -RoomPart=3 */
+	void BuildVersion4Steps();
 	int32 OldHat = 0;
 	void Step(float Wait, TFunction<void()> Run) { Steps.Add({ Wait, MoveTemp(Run), nullptr }); }
 	/** Runs as soon as Early is true, or when time is up. */

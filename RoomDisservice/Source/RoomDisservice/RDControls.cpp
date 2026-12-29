@@ -12,11 +12,11 @@
 FString URDControls::Name(ERDButton Button)
 {
 	// Move, Jump, Grab, Throw, Use, Scream, Smoke, Menu, Ready
-	static const TCHAR* const Names[3][9] =
+	static const TCHAR* const Names[3][11] =
 	{
-		{ TEXT("WASD"), TEXT("Space"), TEXT("Left click"), TEXT("Right click"), TEXT("E"), TEXT("Q"), TEXT("F"), TEXT("Esc"), TEXT("R") },
-		{ TEXT("Left stick"), TEXT("A"), TEXT("LT"), TEXT("RT"), TEXT("X"), TEXT("Y"), TEXT("D-pad down"), TEXT("Menu"), TEXT("D-pad up") },
-		{ TEXT("Left stick"), TEXT("Cross"), TEXT("L2"), TEXT("R2"), TEXT("Square"), TEXT("Triangle"), TEXT("D-pad down"), TEXT("Options"), TEXT("D-pad up") },
+		{ TEXT("WASD"), TEXT("Space"), TEXT("Left click"), TEXT("Right click"), TEXT("E"), TEXT("Q"), TEXT("F"), TEXT("Esc"), TEXT("R"), TEXT("V"), TEXT("G") },
+		{ TEXT("Left stick"), TEXT("A"), TEXT("LT"), TEXT("RT"), TEXT("X"), TEXT("Y"), TEXT("D-pad down"), TEXT("Menu"), TEXT("D-pad up"), TEXT("D-pad left"), TEXT("D-pad right") },
+		{ TEXT("Left stick"), TEXT("Cross"), TEXT("L2"), TEXT("R2"), TEXT("Square"), TEXT("Triangle"), TEXT("D-pad down"), TEXT("Options"), TEXT("D-pad up"), TEXT("D-pad left"), TEXT("D-pad right") },
 	};
 	return Names[static_cast<int32>(Get())][static_cast<int32>(Button)];
 }
@@ -27,7 +27,7 @@ FString URDControls::Title(ERDSetting Which) const
 	{
 	case ERDSetting::Resume: return TEXT("Back to work");
 	case ERDSetting::Invite: return TEXT("Invite friends");
-	case ERDSetting::Leave: return TEXT("Leave to the title screen");
+	case ERDSetting::Leave: return TEXT("Quit to main menu");
 	case ERDSetting::Pad: return TEXT("Show buttons for");
 	case ERDSetting::MouseSpeed: return TEXT("Mouse sensitivity");
 	case ERDSetting::StickSpeed: return TEXT("Controller sensitivity");
@@ -38,10 +38,11 @@ FString URDControls::Title(ERDSetting Which) const
 	case ERDSetting::Mic: return TEXT("Shout to scream");
 	case ERDSetting::MicDevice: return TEXT("Microphone");
 	case ERDSetting::ShoutLevel: return TEXT("How loud is a scream");
+	case ERDSetting::Voice: return TEXT("Voice chat");
 	case ERDSetting::FrameLimit: return TEXT("FPS limit");
 	case ERDSetting::ShowFps: return TEXT("Show FPS");
 	case ERDSetting::Fullscreen: return TEXT("Full screen");
-	case ERDSetting::Quit: return TEXT("Quit the game");
+	case ERDSetting::Quit: return TEXT("Quit to Windows");
 	default: return FString();
 	}
 }
@@ -65,6 +66,7 @@ FString URDControls::Value(ERDSetting Which) const
 	case ERDSetting::Mic: return OnOff(bMic);
 	case ERDSetting::MicDevice: return MicName.IsEmpty() ? FString(TEXT("Windows default")) : MicName.Len() > 26 ? MicName.Left(24) + TEXT("..") : MicName;
 	case ERDSetting::ShoutLevel: return FString::FromInt(ShoutLevel);
+	case ERDSetting::Voice: return Voice == 0 ? FString(TEXT("Off")) : Voice == 1 ? FString::Printf(TEXT("Hold %s to talk"), *Name(ERDButton::Talk)) : FString(TEXT("Always on"));
 	case ERDSetting::FrameLimit: return FrameLimit > 0 ? FString::FromInt(FrameLimit) : FString(TEXT("None"));
 	case ERDSetting::ShowFps: return OnOff(bShowFps);
 	case ERDSetting::Fullscreen: return OnOff(bFullscreen);
@@ -96,6 +98,7 @@ void URDControls::Change(ERDSetting Which, int32 Direction)
 		break;
 	}
 	case ERDSetting::ShoutLevel: ShoutLevel = FMath::Clamp(ShoutLevel + Direction, 1, 10); break;
+	case ERDSetting::Voice: Voice = (Voice + Direction + 3) % 3; break;
 	case ERDSetting::FrameLimit:
 	{
 		const TArray<int32> Limits = { 30, 45, 60, 90, 120, 0 };

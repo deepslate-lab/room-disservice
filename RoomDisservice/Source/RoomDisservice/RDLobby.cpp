@@ -1,10 +1,12 @@
 #include "RDLobby.h"
+#include "RDFixture.h"
 #include "RDGrabbable.h"
 #include "RDHotel.h"
 #include "RDPlayer.h"
 #include "RDProp.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
@@ -152,4 +154,102 @@ void ARDMirror::Tick(float DeltaSeconds)
 	}
 	NextLook = Now + 1.0 / 30.0;
 	Eye->CaptureScene();
+}
+
+// ---------------------------------------------------------------- Security screen
+
+ARDMonitor::ARDMonitor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Basic(TEXT("/Engine/BasicShapes/BasicShapeMaterial"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Mirror(TEXT("/Game/Materials/M_Mirror"));
+	Paint = Basic.Object;
+	Silver = Mirror.Object;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Box = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Box"));
+	Box->SetupAttachment(RootComponent);
+	Box->SetStaticMesh(Cube.Object);
+	Box->SetRelativeScale3D(FVector(0.10, 1.30, 0.84));
+	Box->SetCollisionProfileName(TEXT("BlockAll"));
+	Glass = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Glass"));
+	Glass->SetupAttachment(RootComponent);
+	Glass->SetStaticMesh(Plane.Object);
+	Glass->SetRelativeLocation(FVector(6, 0, 0));
+	Glass->SetRelativeRotation(FRotator(-90, 0, 0));
+	// The other way round from the mirror, so left stays left.
+	Glass->SetRelativeScale3D(FVector(0.72, -1.18, 1.0));
+	Glass->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Glass->SetCastShadow(false);
+	Words = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Words"));
+	Words->SetupAttachment(RootComponent);
+	Words->SetRelativeLocation(FVector(7, 0, 0));
+	Words->SetHorizontalAlignment(EHTA_Center);
+	Words->SetVerticalAlignment(EVRTA_TextCenter);
+	Words->SetWorldSize(15.0f);
+	Words->SetTextRenderColor(FColor(120, 255, 140));
+	Eye = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("Eye"));
+	Eye->SetupAttachment(RootComponent);
+	Eye->bCaptureEveryFrame = false;
+	Eye->bCaptureOnMovement = false;
+	Eye->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+	Eye->FOVAngle = 95.0f;
+}
+
+void ARDMonitor::BeginPlay()
+{
+	Super::BeginPlay();
+	UMaterialInstanceDynamic* Plastic = UMaterialInstanceDynamic::Create(Paint, this);
+	Plastic->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.03f, 0.035f));
+	Box->SetMaterial(0, Plastic);
+	Glass->SetVisibility(false);
+	if (!FApp::CanEverRender())
+	{
+		return;
+	}
+	Picture = NewObject<UTextureRenderTarget2D>(this);
+	Picture->RenderTargetFormat = RTF_RGBA8_SRGB;
+	Picture->InitAutoFormat(320, 200);
+	Eye->TextureTarget = Picture;
+	UMaterialInstanceDynamic* Shine = UMaterialInstanceDynamic::Create(Silver, this);
+	Shine->SetTextureParameterValue(TEXT("Tex"), Picture);
+	Glass->SetMaterial(0, Shine);
+}
+
+void ARDMonitor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const APlayerController* Boss = GetWorld()->GetFirstPlayerController();
+	const APawn* Me = Boss ? Boss->GetPawn() : nullptr;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!Me || Now < NextLook || FVector::Dist(Me->GetActorLocation(), GetActorLocation()) > 650.0 || FVector::DotProduct(Boss->GetControlRotation().Vector(), GetActorForwardVector()) > 0.35)
+	{
+		return;
+	}
+	// Eight pictures a second is plenty, and looks properly cheap.
+	NextLook = Now + 1.0 / 8.0;
+	const ARDHotel* Hotel = ARDHotel::Get(this);
+	TArray<const ARDFixture*> Cameras;
+	for (TActorIterator<ARDFixture> It(GetWorld()); It; ++It)
+	{
+		if (It->Kind == ERDFixtureKind::Camera)
+		{
+			Cameras.Add(*It);
+		}
+	}
+	Cameras.Sort([](const ARDFixture& A, const ARDFixture& B) { return A.Slot < B.Slot; });
+	const bool bOwned = Hotel && Hotel->Level(ERDUpgrade::Cameras) > 0 && !Cameras.IsEmpty();
+	const ARDFixture* Live = bOwned ? Cameras[static_cast<int32>(Now / 4.0) % Cameras.Num()] : nullptr;
+	const bool bPicture = Live && !Live->IsLoose() && Hotel->HasPower() && Picture;
+	Glass->SetVisibility(bPicture);
+	Words->SetRelativeLocation(bPicture ? FVector(7, 0, -34) : FVector(7, 0, 0));
+	const FString Text = !bOwned ? TEXT("SECURITY<br>not installed") : !Hotel->HasPower() ? FString() : FString::Printf(TEXT("CAM %d%s"), Live->Slot + 1, bPicture ? TEXT("") : TEXT("<br>NO SIGNAL"));
+	Words->SetText(FText::FromString(Text));
+	if (bPicture)
+	{
+		Eye->SetWorldLocationAndRotation(Live->GetActorLocation() + Live->GetActorForwardVector() * 30.0, Live->GetActorRotation());
+		Eye->CaptureScene();
+		++Shots;
+	}
 }

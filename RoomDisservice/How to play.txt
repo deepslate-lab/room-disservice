@@ -11,11 +11,14 @@ STARTING
                           The host picks Host, presses Esc and picks Invite friends. This part is new and untested.
   Windows may warn about an unknown app, because this test is not signed.
   If Windows asks the host about network access, allow it on private networks, or nobody can join.
-  Everybody needs the same version of this folder.
+  Everybody needs the same version of this folder (version 4).
 
 BEFORE THE SHIFT
   The sign on the front door says CLOSED, and nothing starts until somebody turns it to OPEN.
   Choose a uniform and an outfit in the locker room, throw luggage through the hoop, punch Gary.
+  Finishing shifts unlocks more hats and uniforms.
+  The computer at reception sells upgrades, light bulbs and food, and offers risky contracts for better tips.
+  Orders land outside the front door. Carry the food to the cooker. Bulbs and food run out!
   The names above heads vanish when the shift starts, so remember who wears which colour.
 
 THE NIGHT
@@ -28,12 +31,23 @@ THE NIGHT
   6. Burst pipe, dead boiler, kitchen on fire? Press Use on it until it works.
      If a pipe is rattling, somebody loosened it. Tighten it before it bursts.
   7. When the lights go out, the fuse box is in the basement. If you see something in the dark, keep looking at it.
-  8. In the morning, pay the rent and buy upgrades on the lobby wall. MORE ROOMS opens the locked bedrooms.
-     Then ring the desk bell to clock off.
+  8. Loose floor planks trip you and you drop everything. Press Use on one three times to hammer it down.
+  9. A dead colleague goes in the bed in the medical bay (ground floor, far end). It costs money.
+ 10. Bang the gong in the lobby, once a night, to vote on who is possessed.
+     The loser goes in the washing machine. If you are wrong, it costs $60.
+ 11. Look for four pieces of a key. They open the DO NOT ENTER door upstairs.
+ 12. In the morning, read the report and press Dismiss. Nobody is rushed.
+     Shop on the computer, then ring the desk bell to clock off.
 
 MICROPHONE
   Shouting into your microphone screams in the game. Press Esc to choose the microphone, set how loud counts,
-  or turn it off. The game only measures how loud you are. It does not record or send your voice.
+  or turn it off. For screams, the game only measures how loud you are.
+
+VOICE CHAT (off until you turn it on in the settings)
+  Hold Talk and people near you hear you, fainter the further away they are.
+  Hold Radio and everybody hears you. It crackles if you are possessed.
+  Your voice goes through the host's computer to the others. It is never recorded.
+  Use headphones, or the others will hear themselves.
 
 BUTTONS                 Keyboard      Xbox          PlayStation
   Grab or drop          Left click    LT            L2
@@ -43,6 +57,8 @@ BUTTONS                 Keyboard      Xbox          PlayStation
   Smoke break           F             D-pad down    D-pad down
   Jump / wriggle free   Space         A             Cross
   Ready (closed lobby)  R             D-pad up      D-pad up
+  Talk (hold)           V             D-pad left    D-pad left
+  Radio (hold)          G             D-pad right   D-pad right
   Settings              Esc           Menu          Options
 
 Game running slowly? Press Esc and lower the graphics quality.

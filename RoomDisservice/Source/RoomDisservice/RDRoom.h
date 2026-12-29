@@ -36,6 +36,13 @@ public:
 	bool IsLampBroken() const { return bLampBroken; }
 	bool IsBright() const;
 	int32 GetNumber() const { return Number; }
+	static constexpr int32 GymNumber = 21;
+	static constexpr int32 SpaNumber = 22;
+	static constexpr int32 BarNumber = 23;
+	/** The gym, the spa and the bar are rooms too, but nobody books them first. */
+	bool IsAmenity() const { return Number >= GymNumber; }
+	/** "Room 3" or "The spa". */
+	FString Label() const;
 	bool HasWall(const UPrimitiveComponent* Part) const { return Walls.Contains(Part); }
 	bool IsLamp(const UPrimitiveComponent* Part) const { return Part == LampShade; }
 

@@ -93,3 +93,36 @@ Later: guests who roam, one big event a night, the lift, the thing in the dark h
 4. **Names** above heads only while the sign is closed; hidden once it is open.
 5. **Toys:** a luggage hoop with a score, Gary as a punching bag.
 Before any public release: check Epic's rules for the Unreal logo and where the video came from.
+
+## Version 4 (planned after the first game with 4 real players; the user asked to build all parts at once and test everything together)
+Feedback: people enjoyed it. After one night there was enough money to buy every upgrade once ($560). One person got possessed and that was fun.
+
+**Part 1: fixes and money**
+- Settings: clicking `<` lowers and `>` raises (now every left click raises). Rename "Leave to the title screen" to "Quit to main menu".
+- Morning report stays until each player dismisses it; the morning does not end while people are reading.
+- Carried items sit higher, with a proper "place it here" for desks and shelves.
+- Costs, first guess for 4 players: rent about $200 on night 1 and rising faster, supplies and revives $100-150 a night, about $250 left after a good night, upgrades $400-900. Aim: one upgrade every 2-3 nights.
+- Reception computer: a terrible 1990s hotel website with Upgrades, Supplies and Reviews. Replaces the wall buttons.
+- Bulbs and food are limited. Orders land outside the front door and are carried in. Dodgy cheap goods: bulbs that explode, meat that crawls away.
+- Medical bay: carry a dead player there and pay to revive. Without money they still come back, slowly. The washing machine still cures possession.
+- Bankruptcy still wipes the hotel, but unlocked hats and uniforms stay.
+
+**Part 2: the hotel fights back**
+- Uneven planks: trip and drop what you carry. Hammer one down and another comes loose elsewhere. They creak and stick up a little.
+- Gym, spa and bar start boarded up; buying them opens them. Ghosts go there and ask for deliveries. Now "gym" is only a throwing bonus.
+- At least 5 new ghosts, up to 10 a night. Only 5 exist now, so the second MORE ROOMS adds nobody for 4 players.
+- Possession limit so normal staff outnumber the possessed: 3-4 players 1, 5-6 players 2, 7-8 players 3. They do not know about each other. With 2 players one can still be possessed.
+- Saboteurs can loosen planks and order rubbish (40 rubber ducks).
+- Staff meeting: once a night, ring a bell, accuse, vote; the loser is washed. A wrong vote costs time and money.
+- Security cameras: an upgrade with a screen at reception; saboteurs can unplug them.
+
+**Part 3: reasons to come back**
+- Star rating (richer, fussier guests, or the health inspector), nightly goals, risky contracts picked before opening, unlockable hats and uniforms, end-of-night awards with an Employee of the Month photo, a wedding or VIP every fifth night, and the DO NOT ENTER room opened with key pieces found over many nights.
+
+**Separate, bigger job:** in-game voice with distance, and walkie-talkies that crackle for the possessed.
+
+### Version 4 as built (30 December 2026)
+- Everything above is built, voice chat included (off until a player turns it on).
+- Prices for 4 staff: upgrades $400-900, half as much again per level. Rent (175 + 25 x night + 0.5 x night squared) x team size, about $200 on night 1. Supplies: 3 bulbs $45, 3 dinners $60, bargains $15-20, 20 ducks $30.
+- `Balance/simulate.py` first showed big hotels always going bankrupt around night 6-10, so guests rest longer when there are more of them than usual, and patience shrinks more slowly. These are guesses until real nights are played.
+- In the closed lobby nothing beyond the lobby, locker room and front step can be reached. The computer works there and in the morning.

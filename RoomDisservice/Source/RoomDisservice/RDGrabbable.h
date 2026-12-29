@@ -56,6 +56,8 @@ public:
 	float Radius = 30.0f;
 	float HalfHeight = 30.0f;
 	float HoldDistance = 120.0f;
+	/** From the middle to the bottom, standing upright. */
+	float Under = 30.0f;
 
 	/** Called on every computer. */
 	TDelegate<void()> OnTaken;

@@ -3,6 +3,9 @@
 #include "RDBot.h"
 #include "RDControls.h"
 #include "RDInvites.h"
+#include "RDFixture.h"
+#include "RDHotel.h"
+#include "EngineUtils.h"
 #include "RDPlayer.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/GameInstance.h"
@@ -41,7 +44,7 @@ void ARDController::BeginPlay()
 				}
 				Who = Mine.PlayerName;
 			}
-			ServerIntroduce(Who, URDControls::IsTest() ? 255 : Mine.Uniform, bSelfTest ? FRDLook() : URDControls::IsTest() ? FRDLook::Random() : Mine.GetLook());
+			ServerIntroduce(Who, URDControls::IsTest() ? 255 : Mine.Uniform, bSelfTest ? FRDLook() : URDControls::IsTest() ? FRDLook::Random() : Mine.GetLook(), URDControls::IsTest() ? 0 : Mine.Shifts, !URDControls::IsTest() && Mine.bCrown);
 		}
 		// Tests choose their own quality.
 		if (!FParse::Param(FCommandLine::Get(), TEXT("RoomSelfTest")))
@@ -62,7 +65,7 @@ void ARDController::BeginPlay()
 	}
 }
 
-void ARDController::ServerIntroduce_Implementation(const FString& Wanted, uint8 Uniform, FRDLook Outfit)
+void ARDController::ServerIntroduce_Implementation(const FString& Wanted, uint8 Uniform, FRDLook Outfit, int32 Shifts, bool bCrown)
 {
 	if (!bIntroduced)
 	{
@@ -70,6 +73,8 @@ void ARDController::ServerIntroduce_Implementation(const FString& Wanted, uint8 
 		MyName = Wanted.Left(40);
 		MyUniform = Uniform;
 		MyLook = Outfit;
+		MyShifts = FMath::Clamp(Shifts, 0, 100000);
+		bMyCrown = bCrown;
 		IntroduceStaff();
 	}
 }
@@ -78,6 +83,7 @@ void ARDController::IntroduceStaff()
 {
 	if (ARDPlayer* Staff = bIntroduced ? Cast<ARDPlayer>(GetPawn()) : nullptr)
 	{
+		Staff->SetCareer(MyShifts, bMyCrown);
 		Staff->Introduce(MyName, MyUniform, MyLook);
 	}
 }
@@ -94,8 +100,13 @@ void ARDController::SetMenuOpen(bool bOpen)
 	Row = 0;
 	Hover = -1;
 	FlushPressedKeys();
-	SetShowMouseCursor(bOpen || IsTitle());
-	if (bOpen || IsTitle())
+	FreeMouse(bOpen || IsTitle() || Panel != ERDPanel::None);
+}
+
+void ARDController::FreeMouse(bool bFree)
+{
+	SetShowMouseCursor(bFree);
+	if (bFree)
 	{
 		FInputModeGameAndUI Mode;
 		Mode.SetHideCursorDuringCapture(false);
@@ -107,8 +118,9 @@ void ARDController::SetMenuOpen(bool bOpen)
 	}
 }
 
-void ARDController::SetHover(int32 Line)
+void ARDController::SetHover(int32 Line, int32 Side)
 {
+	HoverSide = Side;
 	// Only follow the mouse when it moves to another line, so it does not fight the arrow keys.
 	if (Line != Hover)
 	{
@@ -164,6 +176,10 @@ bool ARDController::InputKey(const FInputKeyEventArgs& Params)
 	const FKey Key = Params.Key;
 	const bool bPressed = Params.Event == IE_Pressed;
 	const bool bAgain = bPressed || Params.Event == IE_Repeat;
+	if (!bMenuOpen && Panel != ERDPanel::None)
+	{
+		return PanelKey(Params);
+	}
 	if (bPressed && (Key == EKeys::Escape || Key == EKeys::F1 || Key == EKeys::Gamepad_Special_Right))
 	{
 		SetMenuOpen(!bMenuOpen);
@@ -191,7 +207,19 @@ bool ARDController::InputKey(const FInputKeyEventArgs& Params)
 	{
 		Choose(1);
 	}
-	else if (bPressed && (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom || (Key == EKeys::LeftMouseButton && Hover >= 0)))
+	else if (bPressed && (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom))
+	{
+		Choose(1);
+	}
+	else if (bPressed && Key == EKeys::LeftMouseButton && Hover >= 0 && !bButtonRow)
+	{
+		// The left arrow lowers, the right arrow raises, and the words only choose the line.
+		if (HoverSide != 0)
+		{
+			Choose(HoverSide);
+		}
+	}
+	else if (bPressed && Key == EKeys::LeftMouseButton && Hover >= 0)
 	{
 		Choose(1);
 	}
@@ -201,4 +229,162 @@ bool ARDController::InputKey(const FInputKeyEventArgs& Params)
 	}
 	// While the menu is open nothing reaches the game.
 	return true;
+}
+
+// ---------------------------------------------------------------- Panels: the report, the computer and the staff meeting
+
+void ARDController::OpenPanel(ERDPanel Which, int32 NewPage)
+{
+	Panel = Which;
+	Page = NewPage;
+	Spot = 0;
+	Spots.Reset();
+	FlushPressedKeys();
+	FreeMouse(Which != ERDPanel::None || bMenuOpen || IsTitle());
+}
+
+void ARDController::ClosePanel()
+{
+	OpenPanel(ERDPanel::None);
+}
+
+void ARDController::ClientOpenComputer_Implementation()
+{
+	OpenPanel(ERDPanel::Computer);
+}
+
+void ARDController::SetSpots(const TArray<FRDSpot>& NewSpots)
+{
+	const int32 Was = GetChosen();
+	Spots = NewSpots;
+	const int32 Still = Spots.IndexOfByPredicate([Was](const FRDSpot& Each) { return Each.Id == Was; });
+	Spot = Still != INDEX_NONE ? Still : FMath::Clamp(Spot, 0, FMath::Max(0, Spots.Num() - 1));
+	float X = -1.0f;
+	float Y = -1.0f;
+	if (GetMousePosition(X, Y) && (X != OldMouseX || Y != OldMouseY))
+	{
+		OldMouseX = X;
+		OldMouseY = Y;
+		const int32 Under = Spots.IndexOfByPredicate([X, Y](const FRDSpot& Each) { return Each.Has(X, Y); });
+		if (Under != INDEX_NONE)
+		{
+			Spot = Under;
+		}
+	}
+}
+
+void ARDController::Click(int32 Id)
+{
+	if (Id == ERDClick::Close)
+	{
+		ClosePanel();
+	}
+	else if (Id >= ERDClick::Tab && Id < ERDClick::Upgrade)
+	{
+		Page = Id - ERDClick::Tab;
+	}
+	else if (Id > 0)
+	{
+		ServerClick(Id);
+	}
+}
+
+void ARDController::ServerClick_Implementation(int32 Id)
+{
+	ARDHotel* Hotel = ARDHotel::Get(this);
+	ARDPlayer* Me = Cast<ARDPlayer>(GetPawn());
+	if (!Hotel || !Me || !Hotel->IsOpen())
+	{
+		return;
+	}
+	const int32 Which = Id % 100;
+	if (Id < ERDClick::Vote)
+	{
+		bool bNear = false;
+		for (TActorIterator<ARDFixture> It(GetWorld()); It; ++It)
+		{
+			bNear |= It->Kind == ERDFixtureKind::Computer && FVector::Dist(It->GetActorLocation(), Me->GetActorLocation()) < 600.0;
+		}
+		if (!bNear)
+		{
+			return;
+		}
+	}
+	switch (Id / 100 * 100)
+	{
+	case ERDClick::Upgrade: if (Which < static_cast<int32>(ERDUpgrade::Count)) { Hotel->Buy(static_cast<ERDUpgrade>(Which), Me); } break;
+	case ERDClick::Goods: if (Which < static_cast<int32>(ERDGoods::Count)) { Hotel->Order(static_cast<ERDGoods>(Which), Me); } break;
+	case ERDClick::Contract: if (Which < static_cast<int32>(ERDContract::Count)) { Hotel->Sign(static_cast<ERDContract>(Which), Me); } break;
+	case ERDClick::Vote: Hotel->Vote(Me, static_cast<uint8>(Which)); break;
+	default: break;
+	}
+}
+
+bool ARDController::PanelKey(const FInputKeyEventArgs& Params)
+{
+	const FKey Key = Params.Key;
+	const bool bPressed = Params.Event == IE_Pressed;
+	const bool bAgain = bPressed || Params.Event == IE_Repeat;
+	const int32 Many = FMath::Max(1, Spots.Num());
+	if (bPressed && (Key == EKeys::Escape || Key == EKeys::F1 || Key == EKeys::Gamepad_Special_Right || Key == EKeys::Gamepad_FaceButton_Right))
+	{
+		ClosePanel();
+	}
+	else if (bAgain && (Key == EKeys::Up || Key == EKeys::W || Key == EKeys::Left || Key == EKeys::A || Key == EKeys::Gamepad_DPad_Up || Key == EKeys::Gamepad_DPad_Left || Key == EKeys::Gamepad_LeftStick_Up || Key == EKeys::Gamepad_LeftStick_Left))
+	{
+		Spot = (Spot + Many - 1) % Many;
+	}
+	else if (bAgain && (Key == EKeys::Down || Key == EKeys::S || Key == EKeys::Right || Key == EKeys::D || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Gamepad_DPad_Right || Key == EKeys::Gamepad_LeftStick_Down || Key == EKeys::Gamepad_LeftStick_Right))
+	{
+		Spot = (Spot + 1) % Many;
+	}
+	else if (bPressed && Key == EKeys::LeftMouseButton)
+	{
+		float X = -1.0f;
+		float Y = -1.0f;
+		GetMousePosition(X, Y);
+		if (const FRDSpot* Under = Spots.FindByPredicate([X, Y](const FRDSpot& Each) { return Each.Has(X, Y); }))
+		{
+			Click(Under->Id);
+		}
+	}
+	else if (bPressed && (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::E || Key == EKeys::Gamepad_FaceButton_Bottom))
+	{
+		Click(GetChosen());
+	}
+	return true;
+}
+
+void ARDController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	const ARDHotel* Hotel = ARDHotel::Get(this);
+	if (!IsLocalController() || IsTitle() || !Hotel || !Hotel->HasActorBegunPlay())
+	{
+		return;
+	}
+	if (SeenReport < 0)
+	{
+		// Somebody who has just walked in does not need yesterday's news.
+		SeenReport = Hotel->GetReportNumber();
+		SeenMeeting = Hotel->GetMeetingNumber();
+	}
+	static const bool bRobot = FParse::Param(FCommandLine::Get(), TEXT("RoomBot")) || FString(FCommandLine::Get()).Contains(TEXT("RoomSpeed="));
+	if (Hotel->GetReportNumber() != SeenReport)
+	{
+		SeenReport = Hotel->GetReportNumber();
+		if (!bRobot)
+		{
+			OpenPanel(ERDPanel::Report);
+		}
+	}
+	if (Hotel->IsMeeting() && Hotel->GetMeetingNumber() != SeenMeeting)
+	{
+		SeenMeeting = Hotel->GetMeetingNumber();
+		OpenPanel(ERDPanel::Meeting);
+	}
+	else if (Panel == ERDPanel::Meeting && !Hotel->IsMeeting())
+	{
+		ClosePanel();
+	}
 }

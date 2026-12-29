@@ -47,3 +47,28 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
 	double NextLook = 0.0;
 };
+
+/** The screen at reception. Shows one camera after another, but only while somebody on this computer looks at it. Faces +X. */
+UCLASS()
+class ROOMDISSERVICE_API ARDMonitor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ARDMonitor();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	/** How many pictures it has taken, for tests. */
+	int32 GetShots() const { return Shots; }
+
+private:
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Box;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Glass;
+	UPROPERTY() TObjectPtr<class UTextRenderComponent> Words;
+	UPROPERTY() TObjectPtr<USceneCaptureComponent2D> Eye;
+	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> Picture;
+	UPROPERTY() TObjectPtr<UMaterialInterface> Silver;
+	UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
+	double NextLook = 0.0;
+	int32 Shots = 0;
+};

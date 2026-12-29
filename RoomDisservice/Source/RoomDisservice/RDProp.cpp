@@ -1,4 +1,5 @@
 #include "RDProp.h"
+#include "RDFixture.h"
 #include "RDGhost.h"
 #include "RDGrabbable.h"
 #include "RDHotel.h"
@@ -34,6 +35,11 @@ namespace
 		{ 0, FVector(0.50, 0.24, 0.26), FLinearColor(0.02f, 0.02f, 0.03f), 5.0f, 0.1f },	// The cat
 		{ 0, FVector(0.90, 0.90, 0.44), FLinearColor(0.38f, 0.05f, 0.09f), 45.0f, 1.0f },	// Armchair
 		{ 1, FVector(0.15, 0.15, 0.46), FLinearColor(0.05f, 0.16f, 0.07f), 3.0f, 0.0f },	// Wine
+		{ 0, FVector(0.55, 0.42, 0.36), FLinearColor(0.42f, 0.26f, 0.12f), 9.0f, 0.2f },	// A box of food
+		{ 2, FVector(0.24, 0.20, 0.20), FLinearColor(0.95f, 0.65f, 0.02f), 1.0f, 0.0f },	// Rubber duck
+		{ 0, FVector(0.42, 0.30, 0.12), FLinearColor(0.80f, 0.82f, 0.88f), 2.0f, 0.0f },	// Towel
+		{ 1, FVector(0.10, 0.10, 0.52), FLinearColor(0.06f, 0.06f, 0.07f), 40.0f, 0.7f },	// Dumbbell
+		{ 1, FVector(0.30, 0.30, 0.05), FLinearColor(1.60f, 1.00f, 0.10f), 1.0f, 0.0f },	// A piece of an old key
 	};
 	constexpr float KnockSpeed = 450.0f;
 }
@@ -124,6 +130,30 @@ void ARDProp::Dress()
 			Face[i]->SetRelativeLocation(FVector(52.0, i == 0 ? -26.0 : 26.0, 24.0));
 			Face[i]->SetWorldScale3D(FVector(0.07));
 		}
+		if ((Kind == ERDPropKind::Duck && i < 3) || (Kind == ERDPropKind::Dumbbell && i < 2) || (Kind == ERDPropKind::Groceries && i < 2))
+		{
+			Face[i]->SetVisibility(true);
+			if (Kind == ERDPropKind::Duck)
+			{
+				// A head, a beak and a disappointed look.
+				Face[i]->SetRelativeLocation(i == 0 ? FVector(22, 0, 62) : i == 1 ? FVector(62, 0, 58) : FVector(46, 0, 78));
+				Face[i]->SetWorldScale3D(i == 0 ? FVector(0.14) : i == 1 ? FVector(0.08, 0.07, 0.04) : FVector(0.025, 0.11, 0.025));
+				Glow->SetVectorParameterValue(TEXT("Color"), i == 0 ? Info.Colour : i == 1 ? FLinearColor(0.9f, 0.18f, 0.01f) : FLinearColor(0.0f, 0.0f, 0.0f));
+			}
+			else if (Kind == ERDPropKind::Dumbbell)
+			{
+				Face[i]->SetRelativeLocation(FVector(0, 0, i == 0 ? -50 : 50));
+				Face[i]->SetWorldScale3D(FVector(0.25));
+				Glow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.12f, 0.14f));
+			}
+			else
+			{
+				// Something green and something red on top.
+				Face[i]->SetRelativeLocation(FVector(i == 0 ? -20 : 18, i == 0 ? 8 : -10, 52));
+				Face[i]->SetWorldScale3D(FVector(i == 0 ? 0.18 : 0.14));
+				Glow->SetVectorParameterValue(TEXT("Color"), i == 0 ? FLinearColor(0.08f, 0.40f, 0.06f) : FLinearColor(0.65f, 0.05f, 0.03f));
+			}
+		}
 		if (Kind == ERDPropKind::Dinner && i < 2)
 		{
 			// Two meatballs. Probably meat.
@@ -133,6 +163,7 @@ void ARDProp::Dress()
 	Grab->Heft = Info.Heft;
 	Grab->Radius = 50.0f * FMath::Max(Info.Size.X, Info.Size.Y);
 	Grab->HalfHeight = FMath::Max(Grab->Radius, 50.0f * static_cast<float>(Info.Size.Z));
+	Grab->Under = 50.0f * static_cast<float>(Info.Size.Z);
 	Grab->HoldDistance = 75.0f + Grab->Radius;
 }
 
@@ -173,11 +204,12 @@ void ARDProp::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	LastVelocity = Mesh->GetPhysicsLinearVelocity();
-	if ((Kind == ERDPropKind::Luggage || Kind == ERDPropKind::Cat) && HasAuthority())
+	const bool bCrawls = bCheap && (Kind == ERDPropKind::Dinner || Kind == ERDPropKind::Groceries);
+	if ((Kind == ERDPropKind::Luggage || Kind == ERDPropKind::Cat || bCrawls) && HasAuthority())
 	{
 		Misbehave();
 	}
-	if ((Kind == ERDPropKind::Head || Kind == ERDPropKind::Cat) && HasAuthority())
+	if ((Kind == ERDPropKind::Head || Kind == ERDPropKind::Cat || Kind == ERDPropKind::KeyPiece) && HasAuthority())
 	{
 		Mumble();
 	}
@@ -192,6 +224,11 @@ void ARDProp::Mumble()
 		return;
 	}
 	NextMumble = Now + FMath::FRandRange(2.5, 4.0);
+	if (Kind == ERDPropKind::KeyPiece)
+	{
+		ARDHotel::Noise(this, ERDNoise::Hum, GetActorLocation());
+		return;
+	}
 	for (const ARDGhost* Guest : Hotel->GetGuests())
 	{
 		if (Guest->GetState() == ERDGuestState::Waiting && Guest->GetWant() == (Kind == ERDPropKind::Cat ? ERDWant::Cat : ERDWant::Head))
@@ -255,6 +292,19 @@ void ARDProp::OnHit(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponen
 	{
 		return;
 	}
+	const ARDFixture* Hob = Cast<ARDFixture>(Other);
+	if (Kind == ERDPropKind::Groceries && Hob && Hob->Kind == ERDFixtureKind::Cooker && !bUsedUp)
+	{
+		bUsedUp = true;
+		GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]
+		{
+			if (ARDHotel* Hotel = ARDHotel::Get(this))
+			{
+				Hotel->StoreFood(this, Grab->LastHolder.Get());
+			}
+		}));
+		return;
+	}
 	const bool bPaint = Kind == ERDPropKind::PaintRed || Kind == ERDPropKind::PaintBlue || Kind == ERDPropKind::PaintGreen;
 	const ERDPaint Colour = Kind == ERDPropKind::PaintRed ? ERDPaint::Red : Kind == ERDPropKind::PaintBlue ? ERDPaint::Blue : ERDPaint::Green;
 	ARDPlayer* Culprit = Grab->LastHolder.Get();
@@ -262,7 +312,7 @@ void ARDProp::OnHit(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponen
 	if (Speed > 350.0f && GetWorld()->GetTimeSeconds() > NextThud)
 	{
 		NextThud = GetWorld()->GetTimeSeconds() + 0.25;
-		ARDHotel::Noise(this, Kind == ERDPropKind::Vase || Kind == ERDPropKind::Wine ? ERDNoise::Glass : ERDNoise::Thud, GetActorLocation());
+		ARDHotel::Noise(this, Kind == ERDPropKind::Duck ? ERDNoise::Quack : Kind == ERDPropKind::Vase || Kind == ERDPropKind::Wine || Kind == ERDPropKind::Bulb ? ERDNoise::Glass : ERDNoise::Thud, GetActorLocation());
 	}
 	if (Kind == ERDPropKind::Wine && Speed > 750.0f)
 	{
@@ -275,9 +325,7 @@ void ARDProp::OnHit(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponen
 		{
 			if (Kind == ERDPropKind::Bulb && Room->IsLampBroken())
 			{
-				Room->FixLamp();
-				// Moving it straight away would upset the physics that is telling us about the hit.
-				SendHomeSoon();
+				ScrewIn(Room, Culprit);
 			}
 			else if (Speed > 250.0f)
 			{
@@ -289,6 +337,11 @@ void ARDProp::OnHit(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponen
 			Room->Paint(OtherComp, Colour, Culprit);
 		}
 		return;
+	}
+	if (Kind == ERDPropKind::Bulb && Speed > 800.0f && ARDHotel::Get(this) && ARDHotel::Get(this)->IsOpen())
+	{
+		// Those cost money.
+		VanishSoon();
 	}
 	ARDPlayer* Victim = Cast<ARDPlayer>(Other);
 	if (!Victim || Speed < KnockSpeed)
@@ -316,13 +369,69 @@ void ARDProp::SendHomeSoon()
 	GetWorldTimerManager().SetTimerForNextTick(this, &ARDProp::SendHome);
 }
 
+void ARDProp::VanishSoon()
+{
+	// Removing it straight away would upset the physics that is telling us about the hit.
+	bUsedUp = true;
+	GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this] { Destroy(); }));
+}
+
+void ARDProp::ScrewIn(ARDRoom* Room, ARDPlayer* By)
+{
+	if (bUsedUp)
+	{
+		return;
+	}
+	if (Grab->IsHeld())
+	{
+		Grab->Release(FVector::ZeroVector);
+	}
+	VanishSoon();
+	if (!bCheap || FMath::FRand() > 0.4f)
+	{
+		Room->FixLamp();
+		return;
+	}
+	ARDHotel::Noise(this, ERDNoise::Boom, GetActorLocation());
+	for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
+	{
+		if (FVector::Dist(It->GetActorLocation(), GetActorLocation()) < 420.0)
+		{
+			It->Knock((It->GetActorLocation() - Room->GetActorLocation()).GetSafeNormal2D() * 520.0);
+		}
+	}
+	if (ARDHotel* Hotel = ARDHotel::Get(this))
+	{
+		Hotel->Say(TEXT("That BARGAIN bulb just exploded. The lamp is still broken."));
+	}
+}
+
+void ARDProp::TidyAway()
+{
+	if (Kind == ERDPropKind::Duck)
+	{
+		Destroy();
+	}
+	else if (Kind == ERDPropKind::Bulb || Kind == ERDPropKind::Groceries || Kind == ERDPropKind::KeyPiece)
+	{
+		if (Grab->IsHeld())
+		{
+			Grab->Release(FVector::ZeroVector);
+		}
+	}
+	else
+	{
+		SendHome();
+	}
+}
+
 void ARDProp::SendHome()
 {
 	if (Grab->IsHeld())
 	{
 		Grab->Release(FVector::ZeroVector);
 	}
-	if (Kind == ERDPropKind::Dinner)
+	if (Kind == ERDPropKind::Dinner || Kind == ERDPropKind::Duck)
 	{
 		Destroy();
 		return;
