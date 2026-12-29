@@ -1,0 +1,529 @@
+#include "RDGameMode.h"
+#include "RDController.h"
+#include "RDControls.h"
+#include "RDFixture.h"
+#include "RDGhost.h"
+#include "RDGrabbable.h"
+#include "RDHotel.h"
+#include "RDMic.h"
+#include "RDPlayer.h"
+#include "RDProp.h"
+#include "RDRoom.h"
+#include "RDSelfTest.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/GameInstance.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "TimerManager.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+ARDGameMode::ARDGameMode()
+{
+	DefaultPawnClass = ARDPlayer::StaticClass();
+	HUDClass = ARDHUD::StaticClass();
+	GameStateClass = ARDHotel::StaticClass();
+	PlayerControllerClass = ARDController::StaticClass();
+}
+
+void ARDGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+	if (FParse::Param(FCommandLine::Get(), TEXT("RoomSelfTest")))
+	{
+		GetWorld()->SpawnActor<ARDSelfTest>();
+	}
+	// For speed checks: seven colleagues and every guest in view. 1 = lights on, 2 = power cut with everybody's torch on.
+	int32 Busy = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("RoomBusy="), Busy))
+	{
+		FTimerHandle Timer;
+		GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(this, [this, Busy]
+		{
+			ARDHotel* Hotel = GetGameState<ARDHotel>();
+			if (Hotel->IsLobby())
+			{
+				Hotel->StartPhase(ERDPhase::Prep);
+			}
+			Hotel->StartPhase(ERDPhase::Night);
+			for (int32 i = 0; i < 7; ++i)
+			{
+				if (ARDPlayer* Extra = GetWorld()->SpawnActor<ARDPlayer>(FVector(180 + 110 * (i % 4), 0 + 140 * (i / 4), 95), FRotator(0, 50 * i, 0)))
+				{
+					Extra->SetStaffNumber(static_cast<uint8>(i + 1));
+				}
+			}
+			for (int32 i = 0; i < Hotel->GetGuests().Num(); ++i)
+			{
+				Hotel->GetGuests()[i]->ReturnFrom(FVector(250 + 160 * i, 330, 5), true);
+			}
+			Hotel->SetPower(Busy != 2, nullptr);
+			FTimerHandle Later;
+			GetWorldTimerManager().SetTimer(Later, FTimerDelegate::CreateWeakLambda(this, [Busy] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/busy%d.png"), Busy), true, false); }), 5.0f, false);
+		}), 3.0f, false);
+	}
+}
+
+AActor* ARDGameMode::ChoosePlayerStart_Implementation(AController* Player)
+{
+	TArray<AActor*> Starts;
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+	{
+		Starts.Add(*It);
+	}
+	Starts.Sort([](const AActor& A, const AActor& B) { return A.GetName() < B.GetName(); });
+	return Starts.IsEmpty() ? Super::ChoosePlayerStart_Implementation(Player) : Starts[NextStart++ % Starts.Num()];
+}
+
+void ARDGameMode::RestartPlayer(AController* NewPlayer)
+{
+	Super::RestartPlayer(NewPlayer);
+	if (ARDPlayer* Staff = NewPlayer ? Cast<ARDPlayer>(NewPlayer->GetPawn()) : nullptr)
+	{
+		// The first colour nobody is wearing, so somebody who drops out and comes back is still Blue.
+		uint8 Number = 0;
+		auto IsTaken = [this, Staff](uint8 Wanted)
+		{
+			for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
+			{
+				if (*It != Staff && It->GetController() && It->GetStaffNumber() == Wanted)
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		while (IsTaken(Number))
+		{
+			++Number;
+		}
+		Staff->SetStaffNumber(Number);
+		if (ARDController* Boss = Cast<ARDController>(NewPlayer))
+		{
+			Boss->IntroduceStaff();
+		}
+	}
+}
+
+void ARDHUD::Line(const FString& Text, float Y, const FLinearColor& Colour, float Size)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	const float Scale = Size * FMath::Max(0.8f, Canvas->ClipY / 720.0f);
+	float Width = 0.0f;
+	float Height = 0.0f;
+	GetTextSize(Text, Width, Height, Font, Scale);
+	const float X = (Canvas->ClipX - Width) * 0.5f;
+	DrawText(Text, FLinearColor(0.0f, 0.0f, 0.0f, 0.8f), X + 1.5f, Y + 1.5f, Font, Scale);
+	DrawText(Text, Colour, X, Y, Font, Scale);
+}
+
+void ARDHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	if (Canvas)
+	{
+		DrawFps();
+	}
+	const ARDPlayer* Me = Cast<ARDPlayer>(GetOwningPawn());
+	if (!Me || !Canvas)
+	{
+		return;
+	}
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	const FLinearColor Cream(1.0f, 0.93f, 0.75f);
+	const FLinearColor Yellow(1.0f, 0.75f, 0.1f);
+
+	DrawFloating(Me);
+	DrawHotel(Me);
+	if (Me->Grab->IsPinned())
+	{
+		Line(TEXT("Hot wash, 1400 spin. Please hold."), H * 0.72f, Yellow, 1.3f);
+	}
+	else if (Me->Grab->IsHeld())
+	{
+		Line(FString::Printf(TEXT("You are being carried!  Mash %s to wriggle free"), *URDControls::Name(ERDButton::Jump)), H * 0.72f, Yellow, 1.3f);
+	}
+	else if (Me->GetCarried())
+	{
+		Line(FString::Printf(TEXT("%s: put down      Hold %s: throw"), *URDControls::Name(ERDButton::Grab), *URDControls::Name(ERDButton::Throw)), H * 0.84f, Cream);
+		const float Charge = Me->GetCharge();
+		if (Charge > 0.0f)
+		{
+			const float Long = W * 0.2f;
+			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), (W - Long) * 0.5f - 2.0f, H * 0.62f - 2.0f, Long + 4.0f, 14.0f);
+			DrawRect(FMath::Lerp(Cream, FLinearColor(1.0f, 0.15f, 0.05f), Charge), (W - Long) * 0.5f, H * 0.62f, Long * Charge, 10.0f);
+		}
+	}
+	else if (!Me->IsTumbling() && !Me->IsStunned())
+	{
+		const URDGrabbable* Target = Me->FindTarget();
+		const FLinearColor Dot = Target ? Yellow : FLinearColor(1.0f, 1.0f, 1.0f, 0.6f);
+		const float Size = Target ? 8.0f : 4.0f;
+		DrawRect(Dot, (W - Size) * 0.5f, (H - Size) * 0.5f, Size, Size);
+		if (const AActor* Usable = Me->FindUsable())
+		{
+			const ARDFixture* Fixture = Cast<ARDFixture>(Usable);
+			DrawRect(Yellow, (W - 8.0f) * 0.5f, (H - 8.0f) * 0.5f, 8.0f, 8.0f);
+			Line(FString::Printf(TEXT("%s: %s"), *URDControls::Name(ERDButton::Use), Fixture ? *Fixture->Hint(Me) : Usable->IsA<ARDPlayer>() ? TEXT("punch Gary (he says he is fine with it)") : TEXT("check in this guest")), H * 0.56f, Cream);
+		}
+		else if (Target)
+		{
+			Line(FString::Printf(TEXT("%s: %s"), *URDControls::Name(ERDButton::Grab), Target->GetOwner()->IsA<ARDPlayer>() ? TEXT("pick up your colleague") : TEXT("pick up")), H * 0.56f, Cream);
+		}
+	}
+	if (GetWorld()->GetTimeSeconds() < 25.0)
+	{
+		Line(FString::Printf(TEXT("Move: %s     Jump: %s     Grab: %s     Throw: hold %s     Scream: %s     Smoke: %s     Settings: %s"), *URDControls::Name(ERDButton::Move), *URDControls::Name(ERDButton::Jump),
+			*URDControls::Name(ERDButton::Grab), *URDControls::Name(ERDButton::Throw), *URDControls::Name(ERDButton::Scream), *URDControls::Name(ERDButton::Smoke), *URDControls::Name(ERDButton::Menu)), H * 0.93f, Cream, 0.85f);
+	}
+	DrawReviews();
+	DrawMenu();
+}
+
+void ARDHUD::Wrapped(const FString& Text, float Y, const FLinearColor& Colour, float Size)
+{
+	// Break long reviews into lines of about 70 letters.
+	TArray<FString> Words;
+	Text.ParseIntoArray(Words, TEXT(" "));
+	FString Row;
+	for (const FString& Word : Words)
+	{
+		if (Row.Len() + Word.Len() > 70)
+		{
+			Line(Row, Y, Colour, Size);
+			Y += Canvas->ClipY * 0.035f;
+			Row.Reset();
+		}
+		Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Word;
+	}
+	Line(Row, Y, Colour, Size);
+}
+
+void ARDHUD::DrawReviews()
+{
+	const ARDHotel* Hotel = ARDHotel::Get(this);
+	if (!Hotel || Hotel->GetPhase() != ERDPhase::Morning || Hotel->TimeLeft() < ARDHotel::MorningTime - ARDHotel::ReviewTime)
+	{
+		return;
+	}
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	DrawRect(FLinearColor(0.03f, 0.02f, 0.02f, 0.88f), W * 0.12f, H * 0.14f, W * 0.76f, H * 0.68f);
+	Line(TEXT("MORNING REVIEWS"), H * 0.17f, FLinearColor(1.0f, 0.75f, 0.1f), 1.5f);
+	const TArray<FString>& Reviews = Hotel->GetReviews();
+	for (int32 i = 0; i < Reviews.Num(); ++i)
+	{
+		Wrapped(Reviews[i], H * (0.26f + 0.095f * i), i == 0 ? (Hotel->IsBankrupt() ? FLinearColor(1.0f, 0.25f, 0.15f) : FLinearColor(0.5f, 1.0f, 0.5f)) : FLinearColor(1.0f, 0.93f, 0.75f), 1.0f);
+	}
+	Line(FString::Printf(TEXT("This card closes in %d seconds. Ring the desk bell to clock off."), FMath::CeilToInt(Hotel->TimeLeft() - ARDHotel::MorningTime + ARDHotel::ReviewTime)), H * 0.77f, FLinearColor(0.7f, 0.7f, 0.7f), 0.85f);
+}
+
+void ARDHUD::DrawHotel(const ARDPlayer* Me)
+{
+	const ARDHotel* Hotel = ARDHotel::Get(this);
+	if (!Hotel || !Hotel->IsOpen())
+	{
+		return;
+	}
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	const float Scale = FMath::Max(0.8f, H / 720.0f);
+	const FLinearColor Cream(1.0f, 0.93f, 0.75f);
+	const FLinearColor Yellow(1.0f, 0.75f, 0.1f);
+	const FLinearColor Red(1.0f, 0.2f, 0.12f);
+	UFont* Font = GEngine->GetMediumFont();
+	const int32 Left = FMath::CeilToInt(Hotel->TimeLeft());
+	const ERDPhase Phase = Hotel->GetPhase();
+	if (Phase == ERDPhase::Lobby)
+	{
+		DrawLobby(Me);
+		return;
+	}
+	Line(FString::Printf(TEXT("Night %d   %s   %d:%02d      $%d  (rent $%d)"), Hotel->GetNight(), Phase == ERDPhase::Prep ? TEXT("Get ready") : Phase == ERDPhase::Night ? TEXT("Night shift") : TEXT("Morning"), Left / 60, Left % 60, Hotel->GetMoney(), Hotel->GetRent()), 8.0f, Cream, 1.15f);
+	if (Hotel->IsNewsFresh())
+	{
+		Line(Hotel->GetNews(), H * 0.09f, Yellow, 1.1f);
+	}
+
+	else if (Phase == ERDPhase::Morning)
+	{
+		Line(TEXT("Spend your tips on the lobby wall, then ring the desk bell to clock off"), H * 0.09f, Yellow, 0.95f);
+	}
+	else if (Hotel->GetTwist() != ERDTwist::None)
+	{
+		Line(ARDHotel::TwistText(Hotel->GetTwist()), H * 0.09f, FLinearColor(0.6f, 0.75f, 1.0f), 0.85f);
+	}
+
+	// The booking list, or tonight's orders.
+	if (Phase != ERDPhase::Morning)
+	{
+		float Y = H * 0.16f;
+		DrawRect(FLinearColor(0.02f, 0.02f, 0.03f, 0.88f), 6.0f, Y - 5.0f, (330.0f) * Scale, ((Phase == ERDPhase::Prep ? 56.0f : 38.0f) + 22.0f * Hotel->GetGuests().Num()) * Scale);
+		DrawText(Phase == ERDPhase::Prep ? TEXT("TONIGHT'S BOOKINGS") : TEXT("GUESTS"), Yellow, 14.0f, Y, Font, Scale);
+		Y += 24.0f * Scale;
+		for (const ARDGhost* Guest : Hotel->GetGuests())
+		{
+			if (!Guest || !Guest->GetRoom())
+			{
+				continue;
+			}
+			const int32 Number = Guest->GetRoom()->GetNumber();
+			FString Text;
+			FLinearColor Colour = Cream;
+			if (Phase == ERDPhase::Prep)
+			{
+				const ERDWant Wish = Guest->FirstWish();
+				const bool bReady = Guest->IsRoomReady();
+				Text = FString::Printf(TEXT("Room %d  %s %s%s"), Number, *Guest->GuestName(), *ARDGhost::WantText(Wish), bReady ? TEXT("  - done") : TEXT(""));
+				Colour = bReady ? FLinearColor(0.4f, 1.0f, 0.4f) : Cream;
+			}
+			else
+			{
+				switch (Guest->GetState())
+				{
+				case ERDGuestState::Away: Text = FString::Printf(TEXT("Room %d  %s is on the way"), Number, *Guest->GuestName()); Colour = FLinearColor(0.6f, 0.6f, 0.6f); break;
+				case ERDGuestState::AtDesk: Text = FString::Printf(TEXT("Reception  %s wants to check in"), *Guest->GuestName()); Colour = Yellow; break;
+				case ERDGuestState::Waiting:
+				{
+					const float Patience = Guest->PatienceLeft();
+					Text = FString::Printf(TEXT("Room %d  %s %s  %d"), Number, *Guest->GuestName(), *ARDGhost::WantText(Guest->GetWant()), FMath::CeilToInt(Patience));
+					Colour = Patience < 15.0f ? Red : Yellow;
+					break;
+				}
+				case ERDGuestState::Possessing: Text = FString::Printf(TEXT("%s is inside one of you"), *Guest->GuestName()); Colour = Red; break;
+				case ERDGuestState::Tantrum: Text = FString::Printf(TEXT("Room %d  %s is furious"), Number, *Guest->GuestName()); Colour = Red; break;
+				default: Text = FString::Printf(TEXT("Room %d  %s is happy"), Number, *Guest->GuestName()); Colour = FLinearColor(0.4f, 1.0f, 0.4f); break;
+				}
+			}
+			DrawText(Text, Colour, 14.0f, Y, Font, Scale * 0.9f);
+			Y += 22.0f * Scale;
+		}
+		if (Phase == ERDPhase::Prep)
+		{
+			DrawText(TEXT("Throw paint buckets at walls. Ring the desk bell when ready."), FLinearColor(0.7f, 0.7f, 0.7f), 14.0f, Y, Font, Scale * 0.8f);
+		}
+	}
+
+	// How to do what the guest in front of us wants.
+	for (const ARDGhost* Guest : Hotel->GetGuests())
+	{
+		if (Guest && Guest->GetState() == ERDGuestState::Waiting && FVector::Dist(Guest->GetActorLocation(), Me->GetActorLocation()) < 430.0f)
+		{
+			const FString How = ARDGhost::WantHint(Guest->GetWant());
+			if (!How.IsEmpty())
+			{
+				Line(How, H * 0.78f, FLinearColor(0.75f, 0.92f, 1.0f), 0.95f);
+				if (Guest->GetProgress() > 0.01f)
+				{
+					DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), W * 0.4f, H * 0.755f, W * 0.2f, 10.0f);
+					DrawRect(FLinearColor(0.4f, 1.0f, 0.5f), W * 0.4f, H * 0.755f, W * 0.2f * Guest->GetProgress(), 10.0f);
+				}
+			}
+			break;
+		}
+	}
+	if (Me->IsPossessed())
+	{
+		const float Pulse = 0.10f + 0.05f * FMath::Sin(GetWorld()->GetTimeSeconds() * 4.0);
+		const float Edge = H * 0.07f;
+		const FLinearColor Purple(0.35f, 0.0f, 0.45f, Pulse * 4.0f);
+		DrawRect(Purple, 0.0f, 0.0f, Edge, H);
+		DrawRect(Purple, W - Edge, 0.0f, Edge, H);
+		Line(FString::Printf(TEXT("YOU ARE POSSESSED  (%d)   Tell nobody."), FMath::CeilToInt(Me->PossessionLeft())), H * 0.66f, FLinearColor(0.85f, 0.4f, 1.0f), 1.3f);
+		Line(FString::Printf(TEXT("Secret job: %s"), *Me->SecretJobText()), H * 0.72f, FLinearColor(0.85f, 0.6f, 1.0f), 1.05f);
+	}
+	if (Me->IsDead())
+	{
+		Line(FString::Printf(TEXT("YOU ARE DEAD  (%d)"), FMath::CeilToInt(Me->DeathLeft())), H * 0.66f, FLinearColor(0.6f, 0.9f, 1.0f), 1.3f);
+		Line(TEXT("You are now a ghost bellhop. You can float, scream and be no help at all."), H * 0.72f, FLinearColor(0.75f, 0.9f, 1.0f), 1.0f);
+	}
+	const URDGrabbable* InHand = Me->GetCarried();
+	const ARDProp* Thing = InHand ? Cast<ARDProp>(InHand->GetOwner()) : nullptr;
+	const ARDRoom* Room = Hotel->RoomAt(Me->GetActorLocation());
+	if (Thing && Thing->Kind == ERDPropKind::Bulb && Room && Room->IsLampBroken())
+	{
+		Line(FString::Printf(TEXT("%s: fix the lamp"), *URDControls::Name(ERDButton::Use)), H * 0.56f, Yellow);
+	}
+}
+
+void ARDHUD::DrawLobby(const ARDPlayer* Me)
+{
+	const ARDHotel* Hotel = ARDHotel::Get(this);
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	const float Scale = FMath::Max(0.8f, H / 720.0f);
+	const FLinearColor Cream(1.0f, 0.93f, 0.75f);
+	const FLinearColor Yellow(1.0f, 0.75f, 0.1f);
+	const FLinearColor Green(0.4f, 1.0f, 0.4f);
+	const FLinearColor Grey(0.7f, 0.7f, 0.7f);
+	UFont* Font = GEngine->GetMediumFont();
+	Line(FString::Printf(TEXT("The hotel is CLOSED      Next: night %d      $%d  (rent $%d)"), Hotel->ShownNight(), Hotel->GetMoney(), Hotel->GetRent()), 8.0f, Cream, 1.15f);
+	if (Hotel->IsNewsFresh())
+	{
+		Line(Hotel->GetNews(), H * 0.09f, Yellow, 1.1f);
+	}
+	else
+	{
+		Line(TEXT("Pick a uniform in the locker room. Turn the sign on the front door to start."), H * 0.09f, Yellow, 0.95f);
+	}
+
+	TArray<const ARDPlayer*> People;
+	for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
+	{
+		if (It->IsStaff())
+		{
+			People.Add(*It);
+		}
+	}
+	People.Sort([](const ARDPlayer& A, const ARDPlayer& B) { return A.GetStaffNumber() < B.GetStaffNumber(); });
+	int32 Ready = 0;
+	const float Row = 25.0f * Scale;
+	const float Wide = 300.0f * Scale;
+	const float X = W - Wide - 8.0f;
+	float Y = H * 0.16f;
+	DrawRect(FLinearColor(0.02f, 0.02f, 0.03f, 0.88f), X, Y - 5.0f, Wide, Row * (People.Num() + 2) + 14.0f);
+	DrawText(TEXT("TONIGHT'S STAFF"), Yellow, X + 10.0f, Y, Font, Scale);
+	Y += Row;
+	for (const ARDPlayer* Each : People)
+	{
+		Ready += Each->IsReady();
+		DrawRect(FLinearColor(0.6f, 0.6f, 0.6f), X + 10.0f, Y + 1.0f, 18.0f * Scale, 18.0f * Scale);
+		DrawRect(ARDPlayer::UniformColour(Each->GetStaffNumber()), X + 11.0f, Y + 2.0f, 18.0f * Scale - 2.0f, 18.0f * Scale - 2.0f);
+		DrawText(Each->StaffName(), Each == Me ? Yellow : Cream, X + 36.0f * Scale, Y, Font, Scale * 0.95f);
+		DrawText(ARDPlayer::UniformName(Each->GetStaffNumber()), Grey, X + 160.0f * Scale, Y, Font, Scale * 0.8f);
+		DrawText(Each->IsReady() ? TEXT("ready") : TEXT("..."), Each->IsReady() ? Green : Grey, X + 245.0f * Scale, Y, Font, Scale * 0.9f);
+		Y += Row;
+	}
+	DrawText(FString::Printf(TEXT("%s: %s   (%d of %d ready)"), *URDControls::Name(ERDButton::Ready), Me->IsReady() ? TEXT("not ready") : TEXT("ready"), Ready, People.Num()), Ready == People.Num() ? Green : Cream, X + 10.0f, Y + 4.0f, Font, Scale * 0.85f);
+
+	const float Count = Hotel->Countdown();
+	if (Count >= 0.0f)
+	{
+		Line(TEXT("OPENING IN"), H * 0.24f, Yellow, 1.6f);
+		Line(FString::FromInt(FMath::CeilToInt(Count)), H * 0.29f, FLinearColor(1.0f, 0.3f, 0.15f), 4.0f);
+	}
+}
+
+void ARDHUD::DrawFloating(const ARDPlayer* Me)
+{
+	auto Label = [this, Me](const FVector& At, const FString& Text, const FLinearColor& Colour, float Range)
+	{
+		const FVector Eye = Me->GetPawnViewLocation();
+		if (Text.IsEmpty() || FVector::Dist(At, Eye) > Range)
+		{
+			return;
+		}
+		const FVector Screen = Project(At);
+		FHitResult Hit;
+		FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+		if (Screen.Z <= 0.0 || GetWorld()->LineTraceSingleByObjectType(Hit, Eye, At, Solid))
+		{
+			return;
+		}
+		const float Scale = FMath::Max(0.75f, Canvas->ClipY / 720.0f);
+		float Wide = 0.0f;
+		float Tall = 0.0f;
+		GetTextSize(Text, Wide, Tall, GEngine->GetMediumFont(), Scale);
+		const float X = FMath::Clamp(static_cast<float>(Screen.X) - Wide * 0.5f, 5.0f, FMath::Max(5.0f, Canvas->ClipX - Wide - 5.0f));
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), X - 4.0f, Screen.Y - Tall - 2.0f, Wide + 8.0f, Tall + 4.0f);
+		DrawText(Text, Colour, X, Screen.Y - Tall, GEngine->GetMediumFont(), Scale);
+	};
+	for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
+	{
+		// Once the sign says open, you have to remember who wears what.
+		const ARDHotel* Hotel = ARDHotel::Get(this);
+		if (*It != Me && (!It->IsStaff() || !Hotel || !Hotel->IsOpen() || Hotel->IsLobby()))
+		{
+			Label(It->GetActorLocation() + FVector(0, 0, 110), It->IsDead() ? It->StaffName() + TEXT(" (dead)") : It->StaffName(), FLinearColor(0.9f, 0.9f, 0.9f), 1200.0f);
+		}
+	}
+	for (TActorIterator<ARDGhost> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsHidden())
+		{
+			Label(It->GetActorLocation() + FVector(0, 0, 235), It->Speech(), FLinearColor(0.65f, 0.9f, 1.0f), 800.0f);
+		}
+	}
+}
+
+void ARDHUD::DrawFps()
+{
+	SmoothFrame = FMath::Lerp(SmoothFrame, FMath::Max(0.001f, static_cast<float>(FApp::GetDeltaTime())), 0.05f);
+	if (!URDControls::Me().bShowFps)
+	{
+		return;
+	}
+	const int32 Fps = FMath::RoundToInt(1.0f / SmoothFrame);
+	const FLinearColor Colour = Fps >= 50 ? FLinearColor(0.3f, 1.0f, 0.3f) : Fps >= 28 ? FLinearColor(1.0f, 0.8f, 0.1f) : FLinearColor(1.0f, 0.2f, 0.1f);
+	DrawText(FString::Printf(TEXT("%d fps"), Fps), Colour, Canvas->ClipX - 75.0f * FMath::Max(0.8f, Canvas->ClipY / 720.0f), 8.0f, GEngine->GetMediumFont(), FMath::Max(0.8f, Canvas->ClipY / 720.0f));
+}
+
+void ARDHUD::DrawMenu()
+{
+	ARDController* Boss = Cast<ARDController>(GetOwningPlayerController());
+	if (!Boss || !Boss->IsMenuOpen())
+	{
+		return;
+	}
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	const FLinearColor Cream(1.0f, 0.93f, 0.75f);
+	const FLinearColor Yellow(1.0f, 0.75f, 0.1f);
+	const float Scale = FMath::Max(0.8f, H / 720.0f);
+	const float Left = W * 0.27f;
+	const float Right = W * 0.73f;
+	const float Top = H * 0.205f;
+	const float Tall = H * 0.0365f;
+	DrawRect(FLinearColor(0.02f, 0.01f, 0.03f, 0.9f), W * 0.24f, H * 0.12f, W * 0.52f, H * 0.75f);
+	Line(TEXT("STAFF NOTICE BOARD"), H * 0.155f, Yellow, 1.4f);
+
+	float MouseX = -1.0f;
+	float MouseY = -1.0f;
+	Boss->GetMousePosition(MouseX, MouseY);
+	int32 Hover = -1;
+	const URDControls& Mine = URDControls::Me();
+	int32 Place = 0;
+	for (int32 i = 0; i < static_cast<int32>(ERDSetting::Count); ++i)
+	{
+		if (!Boss->ShowsRow(i))
+		{
+			continue;
+		}
+		const ERDSetting Which = static_cast<ERDSetting>(i);
+		const float Y = Top + Tall * Place++;
+		if (MouseX > Left && MouseX < Right && MouseY >= Y && MouseY < Y + Tall)
+		{
+			Hover = i;
+		}
+		const bool bChosen = i == Boss->GetRow();
+		if (bChosen)
+		{
+			DrawRect(FLinearColor(0.35f, 0.05f, 0.06f, 0.9f), Left, Y, Right - Left, Tall);
+		}
+		DrawText(Mine.Title(Which), bChosen ? Yellow : Cream, Left + 12.0f, Y + Tall * 0.2f, GEngine->GetMediumFont(), Scale);
+		const bool bInvite = Which == ERDSetting::Invite;
+		const FString Value = bInvite ? FString(Boss->CanInvite() ? TEXT("opens Steam") : TEXT("needs \"Play with Steam\"")) : Mine.Value(Which);
+		if (!Value.IsEmpty())
+		{
+			if (const URDMic* Mic = Which == ERDSetting::ShoutLevel && Mine.bMic ? URDMic::Get(GetWorld()) : nullptr)
+			{
+				// A live level bar, with a mark where a scream begins.
+				const float BarX = W * 0.60f;
+				const float BarW = W * 0.11f;
+				const bool bLoud = Mic->Level() >= URDMic::Needed();
+				DrawRect(FLinearColor(0.1f, 0.1f, 0.12f), BarX, Y + Tall * 0.3f, BarW, Tall * 0.4f);
+				DrawRect(bLoud ? FLinearColor(1.0f, 0.2f, 0.1f) : FLinearColor(0.2f, 0.8f, 0.3f), BarX, Y + Tall * 0.3f, BarW * Mic->Level(), Tall * 0.4f);
+				DrawRect(Yellow, BarX + BarW * URDMic::Needed(), Y + Tall * 0.15f, 2.0f, Tall * 0.7f);
+			}
+			DrawText(bChosen && !bInvite ? FString::Printf(TEXT("<  %s  >"), *Value) : Value, bChosen ? Yellow : Cream, W * 0.52f, Y + Tall * 0.2f, GEngine->GetMediumFont(), Scale);
+		}
+	}
+	Boss->SetHover(Hover);
+	Line(Mine.Pad == ERDPad::Keyboard ? TEXT("Arrows or mouse to choose. Left / right or click to change.") : TEXT("D-pad to choose and change."), H * 0.835f, FLinearColor(0.7f, 0.7f, 0.7f), 0.8f);
+}

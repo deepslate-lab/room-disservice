@@ -1,0 +1,48 @@
+ROOM DISSERVICE  (early test version)
+
+You are staff in the worst haunted hotel in the world. The guests are ghosts.
+
+STARTING
+  Alone or hosting:       Play.bat, then Host
+  Same Wi-Fi as the host: Play.bat, then Join, and type the host's IPv4 address
+                          (the host finds it by typing ipconfig in a Command Prompt)
+  Click your name on the title screen to change it.
+  Over the internet:      Play with Steam.bat, everybody, with Steam running.
+                          The host picks Host, presses Esc and picks Invite friends. This part is new and untested.
+  Windows may warn about an unknown app, because this test is not signed.
+  If Windows asks the host about network access, allow it on private networks, or nobody can join.
+  Everybody needs the same version of this folder.
+
+BEFORE THE SHIFT
+  The sign on the front door says CLOSED, and nothing starts until somebody turns it to OPEN.
+  Choose a uniform and an outfit in the locker room, throw luggage through the hoop, punch Gary.
+  The names above heads vanish when the shift starts, so remember who wears which colour.
+
+THE NIGHT
+  1. Get the rooms ready. The list says what each ghost wants. Throw paint buckets at the walls.
+  2. Ring the bell on the desk. Check the ghosts in at reception.
+  3. Do what they ask before the timer runs out. Stand near a guest to see how.
+  4. Upset ghosts throw tantrums, or climb inside one of you. If it is you, do your secret job and tell nobody.
+  5. Is somebody acting strangely? Throw them in the washing machine in the basement.
+     The laundry chute upstairs is the quick way down.
+  6. Burst pipe, dead boiler, kitchen on fire? Press Use on it until it works.
+     If a pipe is rattling, somebody loosened it. Tighten it before it bursts.
+  7. When the lights go out, the fuse box is in the basement. If you see something in the dark, keep looking at it.
+  8. In the morning, pay the rent and buy upgrades on the lobby wall. MORE ROOMS opens the locked bedrooms.
+     Then ring the desk bell to clock off.
+
+MICROPHONE
+  Shouting into your microphone screams in the game. Press Esc to choose the microphone, set how loud counts,
+  or turn it off. The game only measures how loud you are. It does not record or send your voice.
+
+BUTTONS                 Keyboard      Xbox          PlayStation
+  Grab or drop          Left click    LT            L2
+  Throw (hold, let go)  Right click   RT            R2
+  Use                   E             X             Square
+  Scream                Q             Y             Triangle
+  Smoke break           F             D-pad down    D-pad down
+  Jump / wriggle free   Space         A             Cross
+  Ready (closed lobby)  R             D-pad up      D-pad up
+  Settings              Esc           Menu          Options
+
+Game running slowly? Press Esc and lower the graphics quality.

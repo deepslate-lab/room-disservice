@@ -1,0 +1,95 @@
+# Room Disservice: one-page plan
+
+*Formerly "Haunted Hotel". Draft 3, 29 December 2026. To play what exists today, see START HERE.md.*
+
+**The pitch:** You and your friends run the worst haunted hotel in the world. The guests are ghosts, the building is falling apart, and one of you might be possessed.
+
+**Feel:** funny, with some real scares. **Players:** up to 8, but it must be fun with 3-4.
+
+## One night (about 25 minutes)
+1. **Get ready (5 min).** Paint walls, fix lights, unblock pipes, make beds. The booking list says who is coming, so this matters: the Bride wants a red room, the Miner wants it dark.
+2. **Check-in.** Ghosts arrive. Carry their cursed luggage, which bites, screams or runs away.
+3. **Demands.** Freeze a room, scream at a guest, find a missing head. Demands start to clash and things break.
+4. **Midnight.** The power fails, tempers rise, and possessions begin.
+5. **Morning.** Get paid, read rude reviews naming who messed up, buy upgrades. The hotel is saved, so you always want one more night.
+
+## The big hook: possession
+- An angry ghost secretly takes over one player for a short time. Only that player knows.
+- They get a small sabotage job: paint a room the wrong colour, cut the lights, let the luggage out.
+- They leave clues, such as flickering lights nearby or cold breath.
+- **The cure:** friends grab them and stuff them in the laundry machine. Put an innocent person in and you waste time, and they come out soaked.
+- It is short and moves around, so nobody is stuck as the bad guy.
+
+## What makes it chaos
+- **One shared fragile thing:** the hotel. Every mistake makes it worse for everyone.
+- **Physical fun:** grab, carry and throw things, including friends. Smoke on your break.
+- **Death is still fun:** you come back as a useless ghost bellhop for 30 seconds, or until a friend washes you (built).
+- **Jobs are not locked:** anyone can do anything, so people argue over who does what.
+
+## Why you come back
+Money buys new rooms, floors, tools and decorations. A better hotel brings stranger, richer and more dangerous guests.
+
+## The first test (small, ugly, and only about fun)
+- 2 players, plain grey rooms: a lobby, 3 bedrooms, a laundry and a basement.
+- 3 ghosts with one demand each. One prep job: painting walls. One thing that breaks: the lights.
+- Grabbing and throwing, plus a simple possession and the laundry cure.
+- With only 2 players it is obvious who is possessed, so this checks if sabotage and the cure are funny. The guessing needs a second test with 3-4.
+- **Continue only if you and your friends are laughing.** If not, we change the idea cheaply.
+
+## Build order
+| Step | What you get |
+|---|---|
+| 0 | Done: laptop check. Two copies work in small, low-quality windows |
+| 1 | Built: two players walking, grabbing and throwing. Tested on one laptop with a pretend slow connection, not yet over the internet |
+| 2 | Built: the first test above. **Needs you and a friend to say if it is fun** |
+| 3 | Test with 3-4 friends: does guessing who is possessed work? |
+| 4 | Started early: rent, upgrades, saving, and a surprise twist each night |
+| 5 | Real art, sound and nearby voice chat, then 8 players |
+
+**Later:** moving corridors and the living hotel, more ghosts, more repair jobs, character outfits.
+
+## Technical choices
+- **Engine:** Unreal 5.9 (decided). It has multiplayer movement built in and is already installed.
+- **Joining friends:** one player hosts and the others join by invite, so there are no servers to rent.
+- **Online service:** for early tests, try Steam invites with Steam's shared test ID. Some developers report problems with it, so Epic Online Services (free, says Epic) is the backup.
+- **Cost:** nothing planned for the tests. Selling on Steam has a $100 fee per game. Check Unreal's licence terms before selling.
+- **Art:** simple and stylised. Ghosts float, so they need far less animation.
+
+## Main risks
+- **8 players:** harder on the host's PC and harder to balance. We test 2, then 4, then 8.
+- **Your laptop:** memory and graphics are both tight (see the laptop check). Keep lighting and effects light, and measure speed at every step.
+- **Physics online:** throwing people is hard to make smooth over the internet, so it comes in step 1.
+- **Similar games:** *There Are No Ghosts at the Grand* also mixes hotel repairs and night ghosts, but is single-player. *Ghost'Inn* is co-op ghost hunting in an inn. Ours stands out by serving the ghosts and by possession, so those come first.
+
+## Laptop check results (29 December 2026)
+Unreal's near-empty sample level, with your usual apps open. Free memory fell to 1 GB with one copy and about 0 with two.
+
+| Setup | Speed |
+|---|---|
+| One copy, 1280x720, Medium | mostly 36-45 fps, with dips to 23 |
+| Two copies, 1280x720, Medium | mostly 13-20 fps each, dips to 4-6, freezes up to 1.5 seconds |
+| Two copies, 640x360, Low | about 40-100 fps, with short stutters (short recording) |
+| One normal copy + one invisible player | about 17-35 fps for the visible copy |
+
+**How we test:** two small low-quality windows for multiplayer, one normal copy to judge looks and speed. Close Docker, Chrome, GeForce NOW and Spotify first.
+
+**Not tested:** real internet play, more than 2 players, or a level with real art and ghosts.
+
+## Speed of the first hotel (29 December 2026)
+One copy, 1280x720, Medium, standing in the lobby: typically about 110 fps, slowest moments about 37. Changing the edge smoothing took it from 37 to 113 fps, so avoid Unreal's default (TSR) on this laptop.
+
+## Version 2 (agreed 29 December 2026, after the first real play; the user said "build everything")
+Feedback: playable and fun, always something to do, but too small, too few kinds of request, no room to sabotage sneakily, the missing head could not be found, and shouting into the mic did nothing. Played alone so far. Art stays as it is for now.
+1. **Quick fixes:** the head mumbles so it can be found by ear, and is never inside a plant. Hints name the button ("press Q to scream"). Shouting into the mic screams. Mic settings: choose the mic, on/off, how loud counts, live level bar. Loudness is measured on the player's own PC only; nothing is recorded or sent. Q still works.
+2. **Three floors, simple shapes:** basement (laundry, boiler, fuse box, storage, cellar), ground (lobby, dining room, kitchen, bar, 2 bedrooms, staff room), 1st floor (6 bedrooms, linen cupboard, locked room). Two staircases and a laundry chute; the lift comes later. Small groups start with part of it and buy the rest.
+3. **Eight new requests** on different floors, at least three needing two people, with favourites per ghost. Plus breakdowns: leaks, boiler, kitchen fire.
+4. **Sneakier sabotage:** delayed (a loosened pipe bursts 30 s later), innocent-looking, and spread over floors.
+Later: guests who roam, one big event a night, the lift, the thing in the dark hearing screams, art pack.
+
+## Version 3 (agreed 29 December 2026; the user said "i like all your ideas, lets add them all")
+1. **Start-up:** loading banner = the user's Gemini picture without text; then the Unreal logo video (5 s, any key skips); then a title screen on the picture with the game name: Host, Join, Settings, Quit, player name (remembered).
+2. **Lobby before a shift:** sign on the main door, closed by default. No timer. Only the lobby and locker room are open. Players fool around; everything resets when the shift starts. Staff list (names, colours, ready ticks) at the side until then. Anyone can flip the sign: 5 s countdown, flip back to cancel. Then the locker room locks, the hotel unlocks and the 100 s of preparation begin. After the morning reviews the sign is closed again.
+3. **Locker room:** 12 uniform colours, no duplicates, taken ones show who has them; hairstyles, hats, trousers or skirt, for anyone; a mirror. Late joiners get a free colour.
+4. **Names** above heads only while the sign is closed; hidden once it is open.
+5. **Toys:** a luggage hoop with a score, Gary as a punching bag.
+Before any public release: check Epic's rules for the Unreal logo and where the video came from.

@@ -1,0 +1,23 @@
+# Runs every automatic check on the packaged game, side by side. Needs about 3.5 GB of free memory.
+$p = $PSScriptRoot; $t0 = Get-Date
+$free = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
+$jobs = [ordered]@{
+    'hotel, first half'  = "& '$p\RunTests.ps1' -Packaged -Part 1 -Tag pack1 -Port 7777"
+    'hotel, second half' = "& '$p\RunTests.ps1' -Packaged -Part 2 -Tag pack2 -Port 7787 -Lag 60"
+    'grey room'          = "& '$p\RunTests.ps1' -Packaged -Map GreyRoom -Tag packgrey -Port 7797"
+    'walking tour'       = "& '$p\TourTest.ps1' -Packaged"
+}
+"free memory $([math]::Round($free, 1)) GB"
+$running = foreach ($name in $jobs.Keys) {
+    $out = "$p\Saved\Logs\check_$($name -replace '\W', '').txt"
+    $q = Start-Process pwsh -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -ArgumentList "-NoProfile -Command `"$($jobs[$name])`""
+    [pscustomobject]@{ Name = $name; Process = $q; Out = $out }
+    # Too little memory for all at once: finish this one first.
+    if ($free -lt 3.5) { $q.WaitForExit() }
+}
+foreach ($r in $running) {
+    $r.Process.WaitForExit()
+    "--- $($r.Name)"
+    Get-Content $r.Out | Where-Object { $_ -match 'passed:|FAIL|STUCK|TOUR DONE|Fatal|Ensure|timed out' }
+}
+"all done in $([int]((Get-Date) - $t0).TotalSeconds) s"

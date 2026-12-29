@@ -1,0 +1,16 @@
+# Made by Unreal or by our own scripts; can always be made again
+Intermediate/
+Saved/
+Binaries/
+DerivedDataCache/
+Packaged/
+*.zip
+__pycache__/
+# The first laptop speed check, not part of the game
+LaptopCheck/
+# This computer's own tool settings
+.claude/
+.vs/
+*.sln
+*.slnx
+RoomDisservice/Build/
