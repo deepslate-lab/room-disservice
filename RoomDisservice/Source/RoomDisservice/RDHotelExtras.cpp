@@ -7,6 +7,7 @@
 #include "RDPlayer.h"
 #include "RDProp.h"
 #include "RDRoom.h"
+#include "RDTruck.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/TargetPoint.h"
 #include "Engine/World.h"
@@ -17,21 +18,7 @@
 
 namespace
 {
-	/** Just outside the front door. */
-	const FVector Porch(1420, 0, 60);
-
-	ARDProp* MakeProp(UWorld* World, ERDPropKind Kind, const FVector& Where, bool bCheap)
-	{
-		const FTransform At(FRotator(0, FMath::FRandRange(0.0f, 360.0f), 0), Where);
-		ARDProp* Thing = World->SpawnActorDeferred<ARDProp>(ARDProp::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		if (Thing)
-		{
-			Thing->Kind = Kind;
-			Thing->bCheap = bCheap;
-			Thing->FinishSpawning(At);
-		}
-		return Thing;
-	}
+	ARDProp* MakeProp(UWorld* World, ERDPropKind Kind, const FVector& Where, bool bCheap) { return ARDProp::Make(World, Kind, Where, bCheap); }
 }
 
 // ---------------------------------------------------------------- The shop
@@ -66,7 +53,7 @@ void ARDHotel::Order(ERDGoods What, ARDPlayer* Who)
 	const int32 Cost = GoodsPrice(What);
 	if (Deliveries.Num() >= 6)
 	{
-		Say(TEXT("The van is full. Wait for it to arrive."));
+		Say(TEXT("The truck is full. Wait for it to arrive."));
 		return;
 	}
 	if (Money < Cost)
@@ -75,11 +62,16 @@ void ARDHotel::Order(ERDGoods What, ARDPlayer* Who)
 		return;
 	}
 	Money -= Cost;
-	Deliveries.Add({ What, GetWorld()->GetTimeSeconds() + 12.0 });
+	if (Deliveries.IsEmpty())
+	{
+		TruckFrom = static_cast<float>(GetServerWorldTimeSeconds()) + 12.0f - ARDTruck::DriveIn;
+	}
+	// Everything ordered before it sets off comes on the same truck.
+	Deliveries.Add({ What, Deliveries.IsEmpty() ? GetWorld()->GetTimeSeconds() + 12.0 : FMath::Max(Deliveries.Last().At, GetWorld()->GetTimeSeconds() + 2.0) });
 	Expected = Deliveries.Num();
-	Noise(this, ERDNoise::Cash, Who ? Who->GetActorLocation() : Porch);
+	Noise(this, ERDNoise::Cash, Who ? Who->GetActorLocation() : Porch());
 	// It never says who, which is the fun of it.
-	Say(FString::Printf(TEXT("Somebody ordered: %s. The van is on its way."), *GoodsText(What)));
+	Say(FString::Printf(TEXT("Somebody ordered: %s. The truck is on its way."), *GoodsText(What)));
 	if (What == ERDGoods::Ducks)
 	{
 		Deed(ERDDeed::OrderedRubbish, Who);
@@ -89,7 +81,7 @@ void ARDHotel::Order(ERDGoods What, ARDPlayer* Who)
 
 void ARDHotel::Deliver(ERDGoods What)
 {
-	Noise(this, ERDNoise::Honk, Porch);
+	Noise(this, ERDNoise::Honk, Porch());
 	const bool bCheap = What == ERDGoods::CheapBulbs || What == ERDGoods::CheapFood;
 	if (What == ERDGoods::Ducks)
 	{
@@ -98,22 +90,22 @@ void ARDHotel::Deliver(ERDGoods What)
 		for (TActorIterator<ARDProp> It(GetWorld()); It; ++It) { Ducks += It->Kind == ERDPropKind::Duck; }
 		for (int32 i = 0; i < 20 && Ducks < 40; ++i, ++Ducks)
 		{
-			MakeProp(GetWorld(), ERDPropKind::Duck, Porch + FVector(-110.0 + 45.0 * (i % 5), -80.0 + 45.0 * (i / 5), 60.0 + 12.0 * (i % 3)), false);
+			MakeProp(GetWorld(), ERDPropKind::Duck, Porch() + FVector(-110.0 + 45.0 * (i % 5), -80.0 + 45.0 * (i / 5), 60.0 + 12.0 * (i % 3)), false);
 		}
-		Noise(this, ERDNoise::Quack, Porch);
+		Noise(this, ERDNoise::Quack, Porch());
 	}
 	else if (What == ERDGoods::Bulbs || What == ERDGoods::CheapBulbs)
 	{
 		for (int32 i = 0; i < 3; ++i)
 		{
-			MakeProp(GetWorld(), ERDPropKind::Bulb, Porch + FVector(FMath::FRandRange(-60.0, 60.0), -50.0 + 50.0 * i, 10.0), bCheap);
+			MakeProp(GetWorld(), ERDPropKind::Bulb, Porch() + FVector(FMath::FRandRange(-60.0, 60.0), -50.0 + 50.0 * i, 10.0), bCheap);
 		}
 	}
 	else
 	{
-		MakeProp(GetWorld(), ERDPropKind::Groceries, Porch + FVector(FMath::FRandRange(-80.0, 80.0), FMath::FRandRange(-90.0, 90.0), 30.0), bCheap);
+		MakeProp(GetWorld(), ERDPropKind::Groceries, Porch() + FVector(FMath::FRandRange(-80.0, 80.0), FMath::FRandRange(-90.0, 90.0), 30.0), bCheap);
 	}
-	Say(FString::Printf(TEXT("Delivery! %s, outside the front door."), *GoodsText(What)));
+	Say(FString::Printf(TEXT("Delivery! %s, behind the truck outside."), *GoodsText(What)));
 }
 
 int32 ARDHotel::CountBulbs() const
@@ -165,7 +157,7 @@ void ARDHotel::ShelveBulbs()
 	int32 Place = 0;
 	for (TActorIterator<ARDProp> It(GetWorld()); It; ++It)
 	{
-		if (It->Kind == ERDPropKind::Bulb && !It->IsActorBeingDestroyed() && It->GetActorLocation().X < 1215.0)
+		if (It->Kind == ERDPropKind::Bulb && !It->IsActorBeingDestroyed() && It->GetActorLocation().X < 2205.0)
 		{
 			It->Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
 			It->SetActorLocation(BulbSpots[Place % BulbSpots.Num()].GetLocation() + FVector(0, 0, 32.0 * (Place / BulbSpots.Num())), false, nullptr, ETeleportType::TeleportPhysics);
@@ -392,7 +384,7 @@ void ARDHotel::InspectNow()
 		Earn(-Fine);
 		Say(FString::Printf(TEXT("The health inspector found %d %s. Fine: $%d"), Faults, Faults == 1 ? TEXT("problem") : TEXT("problems"), Fine));
 	}
-	Noise(this, ERDNoise::Bell, FVector(700, 0, 150));
+	Noise(this, ERDNoise::Bell, Desk());
 }
 
 void ARDHotel::GiveAwards()
@@ -674,7 +666,7 @@ void ARDHotel::TickExtras()
 	if (Phase == ERDPhase::Night && InspectorStage == 1 && TimeLeft() < NightTime * 0.45f)
 	{
 		InspectorStage = 2;
-		Noise(this, ERDNoise::Honk, Porch);
+		Noise(this, ERDNoise::Honk, Porch());
 		Say(TEXT("The HEALTH INSPECTOR comes in 40 seconds! Fix lamps, planks and pipes. Hide the dead."));
 	}
 	else if (Phase == ERDPhase::Night && InspectorStage == 2 && TimeLeft() < NightTime * 0.45f - 40.0f)

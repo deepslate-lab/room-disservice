@@ -5,7 +5,7 @@
 #   .\RunTests.ps1 -Packaged tests the version for friends, made by Package.ps1
 #   .\RunTests.ps1 -Part 1   only half of the hotel test. Give each half its own -Port and -Tag to run them side by side.
 #   .\RunTests.ps1 -Shots     small windows, saves pictures to Saved\Shots
-param([switch]$Shots, [int]$Lag = 0, [int]$Port = 7777, [string]$Tag = 'test', [string]$Map = 'Hotel', [switch]$Packaged, [int]$Part = 0)
+param([switch]$Shots, [int]$Lag = 0, [int]$Port = 7777, [string]$Tag = 'test', [string]$Map = 'Hotel5', [switch]$Packaged, [int]$Part = 0)
 $p = $PSScriptRoot
 $bin = 'D:\Epic Games\UE_5.9\Engine\Binaries\Win64'
 $loss = if ($Lag) { 2 } else { 0 }

@@ -96,7 +96,9 @@ void ARDRoom::BeginPlay()
 	Super::BeginPlay();
 	for (UStaticMeshComponent* Wall : Walls)
 	{
-		UMaterialInstanceDynamic* Coat = UMaterialInstanceDynamic::Create(PaintBase, this);
+		UMaterialInterface* Paper = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/MP_WallRoom.MP_WallRoom"));
+		UMaterialInstanceDynamic* Coat = UMaterialInstanceDynamic::Create(Paper ? Paper : PaintBase.Get(), this);
+		Coat->SetScalarParameterValue(TEXT("Base"), static_cast<float>(GetActorLocation().Z));
 		Wall->SetMaterial(0, Coat);
 		Coats.Add(Coat);
 	}
@@ -107,6 +109,10 @@ void ARDRoom::BeginPlay()
 	Shutter->SetMaterial(0, Wood);
 	OnRep_Closed();
 	OnRep_Walls();
+	// Nobody sees a bedroom lamp from the far end of the hotel, and lamps are expensive.
+	Lamp->MaxDrawDistance = 1900.0f;
+	Lamp->MaxDistanceFadeRange = 400.0f;
+	Lamp->MarkRenderStateDirty();
 }
 
 void ARDRoom::SetClosed(bool bNew)

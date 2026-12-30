@@ -8,18 +8,26 @@ STARTING
                           (the host finds it by typing ipconfig in a Command Prompt)
   Click your name on the title screen to change it.
   Over the internet:      Play with Steam.bat, everybody, with Steam running.
-                          The host picks Host, presses Esc and picks Invite friends. This part is new and untested.
+                          The host picks Host, presses Esc and picks Invite friends.
   Windows may warn about an unknown app, because this test is not signed.
   If Windows asks the host about network access, allow it on private networks, or nobody can join.
-  Everybody needs the same version of this folder (version 4).
+  Everybody needs the same version of this folder (version 5).
 
 BEFORE THE SHIFT
   The sign on the front door says CLOSED, and nothing starts until somebody turns it to OPEN.
-  Choose a uniform and an outfit in the locker room, throw luggage through the hoop, punch Gary.
+  Choose a uniform and an outfit in the locker room. Then play in the lobby and the games room:
+  ghost bowling, whack-a-ghost, paint targets, the trolley race and luggage ball. Records are kept.
   Finishing shifts unlocks more hats and uniforms.
   The computer at reception sells upgrades, light bulbs and food, and offers risky contracts for better tips.
-  Orders land outside the front door. Carry the food to the cooker. Bulbs and food run out!
+  A truck delivers orders to the drive outside. Carry the food to a fridge. Bulbs and food run out!
   The names above heads vanish when the shift starts, so remember who wears which colour.
+
+COOKING
+  1. Take raw meat from the right fridge (steak, burger or ham) and put it in a pan on the stove.
+  2. Shake salt and pepper over the pan: one press of Use is one shake. The order says how many.
+  3. When the first side is done, press Use to flip it. When the second side is done, take it with a plate.
+  4. Carry it to the guest. Raw, burnt or too salty means less money, or a slap. Forgotten pans catch fire.
+  Water, coffee and cocktails: take a cup or glass and fill it at the machine. Jumping or tripping spills it.
 
 THE NIGHT
   1. Get the rooms ready. The list says what each ghost wants. Throw paint buckets at the walls.
@@ -31,8 +39,10 @@ THE NIGHT
   6. Burst pipe, dead boiler, kitchen on fire? Press Use on it until it works.
      If a pipe is rattling, somebody loosened it. Tighten it before it bursts.
   7. When the lights go out, the fuse box is in the basement. If you see something in the dark, keep looking at it.
+     Your torch has a small battery that fills up again while it is off. You can hide in a wardrobe.
   8. Loose floor planks trip you and you drop everything. Press Use on one three times to hammer it down.
   9. A dead colleague goes in the bed in the medical bay (ground floor, far end). It costs money.
+     Use the shock paddles on them at the right moment for half the price.
  10. Bang the gong in the lobby, once a night, to vote on who is possessed.
      The loser goes in the washing machine. If you are wrong, it costs $60.
  11. Look for four pieces of a key. They open the DO NOT ENTER door upstairs.
@@ -49,6 +59,10 @@ VOICE CHAT (off until you turn it on in the settings)
   Your voice goes through the host's computer to the others. It is never recorded.
   Use headphones, or the others will hear themselves.
 
+CONTROLLERS
+  Plug it in or pair it with Windows, then choose Xbox or PlayStation in the settings.
+  The settings menu says whether the game can see a controller.
+
 BUTTONS                 Keyboard      Xbox          PlayStation
   Grab or drop          Left click    LT            L2
   Throw (hold, let go)  Right click   RT            R2
@@ -59,6 +73,7 @@ BUTTONS                 Keyboard      Xbox          PlayStation
   Ready (closed lobby)  R             D-pad up      D-pad up
   Talk (hold)           V             D-pad left    D-pad left
   Radio (hold)          G             D-pad right   D-pad right
+  Torch                 T             RB            R1
   Settings              Esc           Menu          Options
 
 Game running slowly? Press Esc and lower the graphics quality.

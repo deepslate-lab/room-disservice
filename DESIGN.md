@@ -126,3 +126,37 @@ Feedback: people enjoyed it. After one night there was enough money to buy every
 - Prices for 4 staff: upgrades $400-900, half as much again per level. Rent (175 + 25 x night + 0.5 x night squared) x team size, about $200 on night 1. Supplies: 3 bulbs $45, 3 dinners $60, bargains $15-20, 20 ducks $30.
 - `Balance/simulate.py` first showed big hotels always going bankrupt around night 6-10, so guests rest longer when there are more of them than usual, and patience shrinks more slowly. These are guesses until real nights are played.
 - In the closed lobby nothing beyond the lobby, locker room and front step can be reached. The computer works there and in the morning.
+
+## Version 5 (built 30 December 2026)
+Feedback from a two-player Steam game (invite and join worked, 23 minutes): very fun, but requests repeat (lights, hot and cold), no cooking or water came up, everything feels small, comfortable for 2-4 players only.
+
+**Why it repeats:** 2 of the 5 opening requests are Dark and Cold, later ones are drawn at random with only the last one excluded, and the boiler and midnight power cut add more of the same. A rough estimate gives no dinner order at all in about 4 nights out of 10. Water does not exist yet.
+
+**Requests**
+- Deal requests like cards: nothing repeats until the others have been used. At most one light and one temperature request each per night. At least one kitchen order every night, from night 1.
+- New: glass of water, coffee, cocktail by recipe, run a bath, unblock the toilet, make the bed, catch the bats, feed the plant that bites, find the noise in the wall, wake-up call, wrap a present, photo of the guest, fix the TV aerial, carry the guest's coffin, hold a seance (3+), pillow fight. Chains with two or three steps, such as bath + towel + candle.
+
+**Cooking:** ticket with a recipe; food from the fridge; pan on the stove; salt and pepper by shaking (each shake counts); flip; plate; carry. Too salty, raw or burnt: less pay, or the guest slaps the cook. Burnt long enough: fire. Two stoves; the second is boarded up until the hotel grows. Water dispenser and cups that spill when you run or trip.
+
+**Size (now -> planned, metres):** lobby 12x14 -> 20x18; bedrooms 5x5.5 -> 7x7; kitchen 8x5.5 -> 12x10; corridors 3 -> 4.5; stairs about 1.7 -> 3; medical bay -> 9x8. Small teams keep a wing closed so they do not walk too far. Add a lift.
+
+**Outside:** forecourt with a drive, lamps, fog, graves, a delivery truck that drives up, and a skip. Trash cans inside.
+**Medical bay:** three beds, shock paddles timed by the player, a price board.
+**Closed lobby:** bowling with ghosts as pins, whack-a-ghost, luggage cart race, paint target, high scores.
+**Horror:** torch with a battery, more places to hide, lights failing one by one, footsteps and breathing that come closer, it opens doors, a chase, a second creature on later nights, fake scares.
+
+**Art:** one look. Main packs: Mnostva Art Interiors FREE 1 and 2, plus ithappy Cute Furniture FREE. Possible CC0 additions: KayKit Restaurant Bits (food), KayKit Halloween Bits or Kenney Graveyard Kit (outside), Kenney Car Kit (truck). The user downloads them and checks each licence; record source and licence here. Keep the repo private while it holds pack files.
+
+### Version 5 layout (built 30 December 2026, separate map `Hotel5`)
+- Built by `Content/Python/build_hotel5.py`; started with `Walk the new hotel.bat` (`-RoomWalk`: no clock, no guests, no saving). The Version 4 map `Hotel` is untouched until the size is agreed.
+- Lobby 22x18 m, two floors high, grand staircase and gallery; games room, locker room, gym, bar and back stairs around it. West wing: 2 bedrooms, kitchen, dining room, cold store, medical bay, toilets, lift shaft, west stairs. First floor: 6 bedrooms, linen, brooms, lounge, the Previous Manager's rooms. Basement: storage, boiler, laundry, spa, generator, cellar.
+- Orange blocks mark things still to come. Lamps fade out with distance: 44 to 86 fps on the laptop.
+- Still tied to the old layout: the closed-lobby fence, delivery spot, guests' arrival, sounds at fixed places, the stalker's floors, and the fixed places in the automatic tests.
+
+### Art packs (raw files in `Assets/`, kept out of git)
+| Pack | Maker | Source | Licence |
+|---|---|---|---|
+| Interiors FREE, Interiors FREE 2 | Mnostva Art | Fab | user still to confirm commercial use |
+| Cute Furniture FREE | ithappy | Fab | user still to confirm commercial use |
+| Halloween Bits, Restaurant Bits 1.0 | Kay Lousberg (KayKit) | itch.io | CC0, in the zip |
+| Car Kit 2.0 | Kenney | kenney.nl | CC0, in the zip |

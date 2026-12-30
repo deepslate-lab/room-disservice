@@ -1,5 +1,5 @@
 # Runs one normal copy of the game for about a minute and reports its speed. Only closes the copy it started.
-param([int]$Quality = 2, [int]$ResX = 1280, [int]$ResY = 720, [string]$Map = 'Hotel', [int]$Seconds = 25, [string]$Extra = "", [int]$Busy = 0, [switch]$Lobby)
+param([int]$Quality = 2, [int]$ResX = 1280, [int]$ResY = 720, [string]$Map = 'Hotel5', [int]$Seconds = 25, [string]$Extra = "", [int]$Busy = 0, [switch]$Lobby)
 $p = $PSScriptRoot; $log = "$p\Saved\Logs\speed.log"; $t0 = Get-Date
 Remove-Item $log -ErrorAction SilentlyContinue
 $q = Start-Process 'D:\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' -PassThru -ArgumentList "`"$p\RoomDisservice.uproject`" /Game/Maps/${Map}?listen -game -RoomNoSave $(if (-not $Lobby) { "-RoomSkipLobby" }) $(if ($Busy) { "-RoomBusy=$Busy" }) -nosound -windowed -ResX=$ResX -ResY=$ResY -WinX=0 -WinY=40 -nosplash -noloadingscreen -ABSLOG=`"$log`" -csvCaptureFrames=20000 -ExecCmds=`"Scalability $Quality, t.MaxFPS 0, r.VSync 0$(if ($Extra) { ", $Extra" })`""

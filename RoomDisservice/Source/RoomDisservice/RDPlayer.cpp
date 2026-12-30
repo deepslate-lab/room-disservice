@@ -207,6 +207,9 @@ void ARDPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	DOREPLIFETIME(ARDPlayer, PaintedAs);
 	DOREPLIFETIME(ARDPlayer, bSoaked);
 	DOREPLIFETIME(ARDPlayer, bDead);
+	DOREPLIFETIME(ARDPlayer, bHiding);
+	DOREPLIFETIME(ARDPlayer, bTorchOff);
+	DOREPLIFETIME(ARDPlayer, Battery);
 	DOREPLIFETIME(ARDPlayer, DeadUntil);
 	DOREPLIFETIME(ARDPlayer, Look);
 	DOREPLIFETIME(ARDPlayer, Nick);
@@ -350,6 +353,7 @@ void ARDPlayer::CreateInput()
 	TalkAction = NewAction(TEXT("IA_Talk"), EInputActionValueType::Boolean);
 	RadioAction = NewAction(TEXT("IA_Radio"), EInputActionValueType::Boolean);
 	ReadyAction = NewAction(TEXT("IA_Ready"), EInputActionValueType::Boolean);
+	TorchAction = NewAction(TEXT("IA_Torch"), EInputActionValueType::Boolean);
 
 	InputContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Room"));
 	auto MapMove = [this](FKey Key, bool bForward, bool bNegative)
@@ -387,6 +391,8 @@ void ARDPlayer::CreateInput()
 	InputContext->MapKey(RadioAction, EKeys::G);
 	InputContext->MapKey(RadioAction, EKeys::Gamepad_DPad_Right);
 	InputContext->MapKey(SmokeAction, EKeys::Gamepad_DPad_Down);
+	InputContext->MapKey(TorchAction, EKeys::T);
+	InputContext->MapKey(TorchAction, EKeys::Gamepad_RightShoulder);
 	InputContext->MapKey(ReadyAction, EKeys::R);
 	InputContext->MapKey(ReadyAction, EKeys::Gamepad_DPad_Up);
 }
@@ -431,6 +437,7 @@ void ARDPlayer::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindAction(TalkAction, ETriggerEvent::Completed, this, &ARDPlayer::StopTalk);
 	Enhanced->BindAction(RadioAction, ETriggerEvent::Started, this, &ARDPlayer::StartRadio);
 	Enhanced->BindAction(RadioAction, ETriggerEvent::Completed, this, &ARDPlayer::StopRadio);
+	Enhanced->BindAction(TorchAction, ETriggerEvent::Started, this, &ARDPlayer::PressTorch);
 	Enhanced->BindAction(ReadyAction, ETriggerEvent::Started, this, &ARDPlayer::PressReady);
 }
 
@@ -490,6 +497,11 @@ AActor* ARDPlayer::FindUsable() const
 	}
 	const FVector From = GetPawnViewLocation();
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(RoomUse), false, this);
+	if (Carried)
+	{
+		// The salt in our hand is not what we are pointing at.
+		Query.AddIgnoredActor(Carried->GetOwner());
+	}
 	FHitResult Hit;
 	if (!GetWorld()->SweepSingleByChannel(Hit, From, From + GetControlRotation().Vector() * Reach, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(8.0f), Query))
 	{
@@ -517,6 +529,17 @@ void ARDPlayer::OnJumped_Implementation()
 	{
 		return;
 	}
+	if (ARDProp* Cup = Carried ? Cast<ARDProp>(Carried->GetOwner()) : nullptr; Cup && Cup->Kind == ERDPropKind::Cup && Cup->Dish.A > 0)
+	{
+		// Mind the coffee.
+		FRDDish Less = Cup->Dish;
+		if (--Less.A == 0)
+		{
+			Less = FRDDish();
+		}
+		Cup->SetDish(Less);
+		ARDHotel::Noise(this, ERDNoise::Splat, GetActorLocation());
+	}
 	for (ARDGhost* Guest : Hotel->GetGuests())
 	{
 		if (Guest)
@@ -526,8 +549,38 @@ void ARDPlayer::OnJumped_Implementation()
 	}
 }
 
+void ARDPlayer::PressTorch()
+{
+	ServerTorch();
+}
+
+void ARDPlayer::ServerTorch_Implementation()
+{
+	bTorchOff = !bTorchOff;
+	ARDHotel::Noise(this, ERDNoise::Click, GetActorLocation());
+	ForceNetUpdate();
+}
+
+bool ARDPlayer::IsTorchLit() const
+{
+	const ARDHotel* Hotel = ARDHotel::Get(this);
+	return Hotel && Hotel->IsOpen() && !bTorchOff && !bHiding && Battery > 0 && (!Hotel->HasPower() || Hotel->Failing() > 0.4f || GetActorLocation().Z < -100.0);
+}
+
+void ARDPlayer::SetHiding(bool bNew)
+{
+	bHiding = bNew;
+	OnRep_StaffNumber();
+	ForceNetUpdate();
+}
+
 void ARDPlayer::PressUse()
 {
+	if (bHiding)
+	{
+		ServerStruggle();
+		return;
+	}
 	if (!Grab->IsHeld() && !IsStunned() && !bTumbling)
 	{
 		ServerUse(FindUsable());
@@ -897,6 +950,9 @@ void ARDPlayer::Freshen()
 		Grab->Release(FVector::ZeroVector);
 	}
 	PaintedAs = 0;
+	bHiding = false;
+	bTorchOff = false;
+	Charge = 1.0f;
 	bSoaked = false;
 	bDead = false;
 	bReady = false;
@@ -1167,6 +1223,12 @@ void ARDPlayer::ServerLetGo_Implementation(FVector_NetQuantizeNormal Aim, float 
 
 void ARDPlayer::ServerStruggle_Implementation()
 {
+	if (bHiding)
+	{
+		// The wardrobe opens by itself.
+		SetHiding(false);
+		return;
+	}
 	if (Grab->IsHeld() && !Grab->IsPinned() && ++Struggles >= StrugglesToEscape)
 	{
 		Grab->NoGrabUntil = GetWorld()->GetTimeSeconds() + 1.0;
@@ -1198,6 +1260,10 @@ FVector ARDPlayer::HoldPoint(const URDGrabbable& Thing) const
 	FRotator Aim = GetBaseAimRotation();
 	Aim.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch), -35.0f, 50.0f);
 	Aim.Roll = 0.0f;
+	if (Thing.bRolls)
+	{
+		Aim.Pitch = 0.0f;
+	}
 	const bool bPerson = Thing.HalfHeight > 80.0f;
 	// High enough to clear a desk, but never so high that it hides the view.
 	const float Lift = bPerson ? 25.0f : FMath::Clamp(61.0f - Thing.Under, 15.0f, 45.0f);
@@ -1208,7 +1274,12 @@ FVector ARDPlayer::HoldPoint(const URDGrabbable& Thing) const
 	Query.AddIgnoredActor(Thing.GetOwner());
 	const FCollisionShape Shape = bPerson ? FCollisionShape::MakeCapsule(Thing.Radius - 2.0f, Thing.HalfHeight - 2.0f) : FCollisionShape::MakeSphere(FMath::Min(Thing.Radius, 32.0f));
 	FHitResult Hit;
-	return GetWorld()->SweepSingleByObjectType(Hit, Middle, To, FQuat::Identity, Solid, Shape, Query) ? Hit.Location : To;
+	FVector Spot = GetWorld()->SweepSingleByObjectType(Hit, Middle, To, FQuat::Identity, Solid, Shape, Query) ? Hit.Location : To;
+	if (Thing.bRolls)
+	{
+		Spot.Z = Middle.Z - 88.0f + Thing.Under + 4.0f;
+	}
+	return Spot;
 }
 
 bool ARDPlayer::FindPlace(const FVector& Aim, FVector& Out) const
@@ -1410,7 +1481,19 @@ void ARDPlayer::Tick(float DeltaSeconds)
 		}
 	}
 	const ARDHotel* Hotel = ARDHotel::Get(this);
-	Torch->SetVisibility(Hotel && Hotel->IsOpen() && (!Hotel->HasPower() || GetActorLocation().Z < -100.0));
+	if (HasAuthority() && Hotel)
+	{
+		// About a minute and a half of light in a power cut. The basement lamps are bad, but not that bad.
+		const bool bDraining = IsTorchLit() && !Hotel->HasPower();
+		Charge = FMath::Clamp(Charge + DeltaSeconds * (bDraining ? -1.0f / 90.0f : 1.0f / 35.0f), 0.0f, 1.0f);
+		// Once it is flat it needs a rest, or it would strobe.
+		bFlat = Charge <= 0.0f || (bFlat && Charge < 0.2f);
+		Battery = bFlat ? 0 : static_cast<uint8>(FMath::CeilToInt(Charge * 255.0f));
+	}
+	const bool bWeak = GetBattery() < 0.22f && FMath::Frac(GetWorld()->GetTimeSeconds() * 2.3 + 0.4 * FMath::Sin(GetWorld()->GetTimeSeconds() * 7.1)) < 0.25;
+	Torch->SetVisibility(IsTorchLit() && !bWeak);
+	Torch->SetIntensity(85000.0f * (0.35f + 0.65f * FMath::Min(1.0f, GetBattery() * 2.0f)));
+	SetActorHiddenInGame(bHiding);
 	Legs->AirControl = bTumbling ? 0.0f : 0.35f;
 	Legs->MaxWalkSpeed = WalkSpeed * (Carried ? 1.0f - 0.5f * Carried->Heft : 1.0f) * (!Hotel ? 1.0f : Hotel->GetContract() == ERDContract::NoCoffee && !Hotel->IsLobby() ? 0.8f : 1.0f + 0.1f * Hotel->Level(ERDUpgrade::Coffee));
 	const ERDTwist Twist = Hotel ? Hotel->GetTwist() : ERDTwist::None;

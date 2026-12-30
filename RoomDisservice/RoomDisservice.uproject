@@ -13,11 +13,11 @@
 	"Plugins": [
 		{
 			"Name": "GameInputWindows",
-			"Enabled": true
+			"Enabled": false
 		},
 		{
 			"Name": "XInputDevice",
-			"Enabled": false
+			"Enabled": true
 		},
 		{
 			"Name": "OnlineSubsystem",

@@ -150,7 +150,7 @@ void ARDTitleController::Pick(ERDTitleRow Which)
 	switch (Which)
 	{
 	case ERDTitleRow::Name: Box = EBox::Name; Draft = URDControls::Me().PlayerName; break;
-	case ERDTitleRow::Host: Go(TEXT("/Game/Maps/Hotel"), TEXT("listen")); break;
+	case ERDTitleRow::Host: Go(TEXT("/Game/Maps/Hotel5"), TEXT("listen")); break;
 	case ERDTitleRow::Join: Box = EBox::Address; Draft = URDControls::Me().LastAddress; break;
 	case ERDTitleRow::Settings: SetMenuOpen(true); break;
 	case ERDTitleRow::Quit: UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); break;

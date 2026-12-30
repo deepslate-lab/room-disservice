@@ -9,7 +9,7 @@ function Start-Bot($n, $url) {
     if ($Packaged) { $exe = "$p\Packaged\Windows\RoomDisservice\Binaries\Win64\RoomDisservice.exe"; $project = '' }
     Start-Process $exe -PassThru -WindowStyle Hidden -ArgumentList "$project $url -game -RoomBot -RoomNoSave -RoomSpeed=$Speed -RoomMoney=$Money -nullrhi -nosound -unattended -nosplash -noloadingscreen -Port=7795 -ABSLOG=`"$log`" -ExecCmds=`"t.MaxFPS 30, NetEmulation.PktLag $Lag, NetEmulation.PktLoss 1`""
 }
-$all += Start-Bot 1 '/Game/Maps/Hotel?listen'
+$all += Start-Bot 1 '/Game/Maps/Hotel5?listen'
 $end = (Get-Date).AddSeconds(90)
 while ((Get-Date) -lt $end -and -not ((Test-Path "$p\Saved\Logs\bot1.log") -and (Select-String "$p\Saved\Logs\bot1.log" -Pattern 'Bringing up level for play took' -Quiet))) { Start-Sleep 1 }
 for ($i = 2; $i -le $Players; $i++) { if ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB -lt 1.0) { "only room for $($i - 1) players"; $Players = $i - 1; break }; $all += Start-Bot $i '127.0.0.1:7795'; Start-Sleep 4 }

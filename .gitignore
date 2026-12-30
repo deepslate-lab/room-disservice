@@ -14,3 +14,7 @@ LaptopCheck/
 *.sln
 *.slnx
 RoomDisservice/Build/
+# Downloaded art packs: the raw files are not ours to pass on
+Assets/
+# Converted from the downloaded packs; Art/tools/convert.py makes them again
+RoomDisservice/Art/models/

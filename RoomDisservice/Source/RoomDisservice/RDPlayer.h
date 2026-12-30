@@ -129,6 +129,16 @@ public:
 
 	URDGrabbable* GetCarried() const { return Carried; }
 	bool IsTumbling() const { return bTumbling; }
+	/** Inside a wardrobe, not breathing. */
+	bool IsHiding() const { return bHiding; }
+	/** Host only. */
+	void SetHiding(bool bNew);
+	void PressTorch();
+	bool IsTorchLit() const;
+	/** 0 to 1. */
+	float GetBattery() const { return Battery / 255.0f; }
+	/** For tests. */
+	void SetBattery(float New) { Charge = New; }
 	bool IsStunned() const;
 	float GetCharge() const;
 	int32 GetStruggles() const { return Struggles; }
@@ -187,6 +197,12 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_StaffNumber) bool bSoaked = false;
 	UPROPERTY(ReplicatedUsing = OnRep_StaffNumber) bool bDead = false;
 	UPROPERTY(Replicated) float DeadUntil = 0.0f;
+	UPROPERTY(ReplicatedUsing = OnRep_StaffNumber) bool bHiding = false;
+	UPROPERTY(Replicated) bool bTorchOff = false;
+	UPROPERTY(Replicated) uint8 Battery = 255;
+	bool bFlat = false;
+	float Charge = 1.0f;
+	UFUNCTION(Server, Reliable) void ServerTorch();
 	UPROPERTY(ReplicatedUsing = OnRep_StaffNumber) FRDLook Look;
 	UPROPERTY(Replicated) FString Nick;
 	UPROPERTY(Replicated) bool bReady = false;
@@ -251,4 +267,5 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> TalkAction;
 	UPROPERTY() TObjectPtr<UInputAction> RadioAction;
 	UPROPERTY() TObjectPtr<UInputAction> ReadyAction;
+	UPROPERTY() TObjectPtr<UInputAction> TorchAction;
 };

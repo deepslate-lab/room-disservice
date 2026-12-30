@@ -133,6 +133,7 @@ UStaticMeshComponent* ARDGhost::Part(const TCHAR* Name, UStaticMesh* Shape, cons
 void ARDGhost::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ARDGhost, Order);
 	DOREPLIFETIME(ARDGhost, Kind);
 	DOREPLIFETIME(ARDGhost, Room);
 	DOREPLIFETIME(ARDGhost, State);
@@ -189,6 +190,13 @@ bool ARDGhost::IsRoomReady() const
 	case ERDWant::BlueWalls: return Room->WallColour() == ERDPaint::Blue;
 	case ERDWant::GreenWalls: return Room->WallColour() == ERDPaint::Green;
 	case ERDWant::Cold: return Room->IsCold();
+	case ERDWant::BedMade:
+	case ERDWant::Toilet:
+	case ERDWant::Bath:
+	{
+		const ARDFixture* Chore = ARDFixture::ChoreOf(Room);
+		return Chore && Chore->GetJob() == FirstWish() && Chore->IsJobDone();
+	}
 	default: return !Room->IsBright();
 	}
 }
@@ -197,6 +205,10 @@ void ARDGhost::Book(ARDRoom* InRoom, ERDWant Wish)
 {
 	Room = InRoom;
 	Booking = Wish;
+	if (ARDFixture* Chore = ARDFixture::ChoreOf(InRoom))
+	{
+		Chore->SetJob(IsChore(Wish) ? Wish : ERDWant::None);
+	}
 	ForceNetUpdate();
 }
 
@@ -235,6 +247,22 @@ FString ARDGhost::WantText(ERDWant What)
 	case ERDWant::Wine: return TEXT("wants wine from the cellar");
 	case ERDWant::Towel: return TEXT("wants a clean towel");
 	case ERDWant::Dumbbell: return TEXT("wants a dumbbell");
+	case ERDWant::Water: return TEXT("wants a full cup of water");
+	case ERDWant::Coffee: return TEXT("wants a full cup of coffee");
+	case ERDWant::Cocktail: return TEXT("wants a cocktail");
+	case ERDWant::Bath: return TEXT("wants a bath");
+	case ERDWant::Toilet: return TEXT("has a blocked toilet");
+	case ERDWant::BedMade: return TEXT("wants the bed made");
+	case ERDWant::Bats: return TEXT("has bats");
+	case ERDWant::Plant: return TEXT("wants the plant fed");
+	case ERDWant::Knocking: return TEXT("hears knocking");
+	case ERDWant::WakeUp: return TEXT("wants a wake-up call");
+	case ERDWant::Present: return TEXT("wants a present");
+	case ERDWant::Photo: return TEXT("wants a photo with the staff");
+	case ERDWant::Aerial: return TEXT("has no TV picture");
+	case ERDWant::Coffin: return TEXT("wants their own coffin");
+	case ERDWant::Seance: return TEXT("wants a seance");
+	case ERDWant::PillowFight: return TEXT("wants a pillow fight");
 	default: return TEXT("is happy");
 	}
 }
@@ -254,7 +282,7 @@ FString ARDGhost::WantHint(ERDWant What)
 	case ERDWant::Scream: return FString::Printf(TEXT("Press %s to scream%s. Three times!"), *URDControls::Name(ERDButton::Scream), URDControls::Me().bMic ? TEXT(", or shout into your microphone") : TEXT(""));
 	case ERDWant::Head: return TEXT("It has rolled off somewhere. Listen for the mumbling.");
 	case ERDWant::Luggage: return TEXT("The purple cases by the front door. They will not come quietly.");
-	case ERDWant::Dinner: return TEXT("Use the cooker in the kitchen, then bring the plate here. No food? Order some at reception.");
+	case ERDWant::Dinner: return TEXT("Fridge, pan, salt and pepper, flip it once, then a plate. The recipe is on the order list.");
 	case ERDWant::Dance: return FString::Printf(TEXT("Dance! Jump with %s, right here. With friends, two of you must dance."), *URDControls::Name(ERDButton::Jump));
 	case ERDWant::Story: return TEXT("Stand still in the room until the story is over. No screaming.");
 	case ERDWant::Hide: return TEXT("Found them! Get closer.");
@@ -265,6 +293,22 @@ FString ARDGhost::WantHint(ERDWant What)
 	case ERDWant::Wine: return TEXT("The cellar is at the bottom of the back stairs. Bottles break if you throw them hard.");
 	case ERDWant::Towel: return TEXT("Clean towels are in the laundry, in the basement.");
 	case ERDWant::Dumbbell: return TEXT("There are dumbbells in the gym. Lift with your knees.");
+	case ERDWant::Water: return TEXT("Take a cup in the kitchen and fill it at the water dispenser. Do not jump with it.");
+	case ERDWant::Coffee: return TEXT("Take a cup in the kitchen and fill it at the coffee machine. Do not jump with it.");
+	case ERDWant::Cocktail: return TEXT("Take a cocktail glass at the cocktail counter in the kitchen, and pour exactly what is on the order.");
+	case ERDWant::Bath: return FString::Printf(TEXT("%s on the bath to run it. Come back before it overflows."), *Use);
+	case ERDWant::Toilet: return FString::Printf(TEXT("Mash %s on the toilet. Stand back at the end."), *Use);
+	case ERDWant::BedMade: return FString::Printf(TEXT("%s on the bed, four times."), *Use);
+	case ERDWant::Bats: return TEXT("Grab the bats and carry them out of the room. There are three.");
+	case ERDWant::Plant: return TEXT("It wants raw meat from the kitchen fridge. Do not stand close without any.");
+	case ERDWant::Knocking: return FString::Printf(TEXT("Follow the knocking and bang back with %s. It moves."), *Use);
+	case ERDWant::WakeUp: return FString::Printf(TEXT("Wait until the bar is FULL, then scream (%s). Not before!"), *URDControls::Name(ERDButton::Scream));
+	case ERDWant::Present: return TEXT("Take anything small to the wrapping table in the storage room, in the basement.");
+	case ERDWant::Photo: return TEXT("Stand still in the room and smile. With friends, two of you.");
+	case ERDWant::Aerial: return FString::Printf(TEXT("Turn the aerial on the TV with %s until the picture is 100%%."), *Use);
+	case ERDWant::Coffin: return TEXT("The coffins are in the basement storage. Heavy. Use the lift, if you dare.");
+	case ERDWant::Seance: return TEXT("Three of you, standing still in the room, very quiet.");
+	case ERDWant::PillowFight: return TEXT("Pillows are in the linen cupboard upstairs. Throw them at each other, in this room.");
 	default: return FString();
 	}
 }
@@ -303,7 +347,23 @@ FString ARDGhost::Speech() const
 	case ERDWant::Wine: return Kind == ERDGuestKind::Miner ? TEXT("Bring me a bottle from down below. Mind the props.") : TEXT("Red wine. It goes straight through me.");
 	case ERDWant::Towel: return Venue ? TEXT("I am dripping everywhere. TOWEL.") : TEXT("This towel was used by somebody living. Another.");
 	case ERDWant::Dumbbell: return TEXT("I am wasting away. Bring me something heavy.");
-	case ERDWant::Dinner: return Kind == ERDGuestKind::Chef ? TEXT("Cook me something. I WILL be judging it.") : TEXT("I am starving. I have been starving since 1893.");
+	case ERDWant::Water: return TEXT("My throat is dust. Actual dust. WATER.");
+	case ERDWant::Coffee: return TEXT("I have not slept in two hundred years. Coffee.");
+	case ERDWant::Cocktail: return FString::Printf(TEXT("One cocktail: %s. I WILL notice."), *Order.Recipe());
+	case ERDWant::Bath: return TEXT("Run me a bath. I drowned in the last one, so be careful.");
+	case ERDWant::Toilet: return TEXT("Something is living in the toilet. It is not me.");
+	case ERDWant::BedMade: return TEXT("Who slept in this bed? WHO?");
+	case ERDWant::Bats: return TEXT("Bats! I am dead, not an animal shelter.");
+	case ERDWant::Plant: return TEXT("My plant is hungry. It has started looking at people.");
+	case ERDWant::Knocking: return TEXT("There is something in the walls. Make it stop.");
+	case ERDWant::WakeUp: return Progress < 0.99f ? TEXT("Zzz... wake me when it is time... zzz") : TEXT("Zzz... it is time... zzz");
+	case ERDWant::Present: return TEXT("It is my deathday. Did nobody get me anything?");
+	case ERDWant::Photo: return TEXT("A photo for the family. Everybody look alive.");
+	case ERDWant::Aerial: return TEXT("My programme is on and all I can see is snow.");
+	case ERDWant::Coffin: return TEXT("I cannot sleep in a BED. Bring my coffin up.");
+	case ERDWant::Seance: return TEXT("I would like to speak to the living. Three of you, please.");
+	case ERDWant::PillowFight: return TEXT("I died before I ever had a pillow fight.");
+	case ERDWant::Dinner: return !Order.IsEmpty() && Kind != ERDGuestKind::Chef ? FString::Printf(TEXT("I am starving. %s. Do not get it wrong."), *Order.Recipe()) : Kind == ERDGuestKind::Chef ? TEXT("Cook me something. I WILL be judging it.") : TEXT("I am starving. I have been starving since 1893.");
 	default: return FString();
 	}
 }
@@ -335,6 +395,9 @@ void ARDGhost::Arrive(float Delay)
 
 void ARDGhost::LeaveHotel()
 {
+	if (Want == ERDWant::Bats) { ClearBats(); }
+	Follow = ERDWant::None;
+	Order = FRDDish();
 	ArriveDelay = -1.0f;
 	Want = ERDWant::None;
 	Venue = nullptr;
@@ -356,11 +419,18 @@ void ARDGhost::NextWant()
 	const ARDHotel* Hotel = ARDHotel::Get(this);
 	Venue = nullptr;
 	const TArray<ARDRoom*> Places = Hotel->OpenAmenities();
+	const ERDWant Next = Follow;
+	Follow = ERDWant::None;
 	const bool bLate = Kind == ERDGuestKind::Groom && Hotel->IsGroomMissing();
 	if (bLate)
 	{
 		// Cold feet. Colder than usual.
 		Want = ERDWant::Hide;
+	}
+	else if (Next != ERDWant::None)
+	{
+		Want = Next;
+		ARDHotel::Get(this)->HearDealt(Want);
 	}
 	else if (WantsDone > 0 && !Places.IsEmpty() && FMath::FRand() < 0.35f)
 	{
@@ -369,33 +439,42 @@ void ARDGhost::NextWant()
 		TArray<ERDWant> Orders;
 		switch (Pick->GetNumber())
 		{
-		case ARDRoom::GymNumber: Orders = { ERDWant::Towel, ERDWant::Dinner, ERDWant::Wine, ERDWant::Scream }; break;
-		case ARDRoom::SpaNumber: Orders = { ERDWant::Towel, ERDWant::Wine, ERDWant::Vase, ERDWant::Armchair }; break;
-		default: Orders = { ERDWant::Dinner, ERDWant::Wine, ERDWant::Cat, ERDWant::Head, ERDWant::Dance }; break;
+		case ARDRoom::GymNumber: Orders = { ERDWant::Towel, ERDWant::Water, ERDWant::Dinner, ERDWant::Scream, ERDWant::Photo }; break;
+		case ARDRoom::SpaNumber: Orders = { ERDWant::Towel, ERDWant::Wine, ERDWant::Vase, ERDWant::Water, ERDWant::Cocktail }; break;
+		default: Orders = { ERDWant::Cocktail, ERDWant::Wine, ERDWant::Coffee, ERDWant::Head, ERDWant::Dance }; break;
 		}
 		if (Hotel->GetContract() == ERDContract::LightsOut)
 		{
 			Orders.Remove(ERDWant::Dinner);
+			Orders.Remove(ERDWant::Coffee);
 		}
 		Orders.Remove(LastWant);
 		Venue = Pick == Room ? nullptr : Pick;
-		Want = Orders[FMath::RandRange(0, Orders.Num() - 1)];
+		Want = ARDHotel::Get(this)->Deal(Orders, ERDWant::None);
 	}
 	else if (WantsDone == 0)
 	{
 		Want = FirstWish();
 	}
-	else if (WantsDone == 1 && Hotel->GetNight() == 1)
-	{
-		// They have only just arrived, after all.
-		Want = ERDWant::Luggage;
-	}
 	else
 	{
-		TArray<ERDWant> Ideas = { ERDWant::Dance, ERDWant::Story, ERDWant::Hide, ERDWant::Armchair, ERDWant::Colleague, ERDWant::Cat, ERDWant::Wine, ERDWant::Scream, ERDWant::Head, ERDWant::Vase, ERDWant::Luggage, ERDWant::Dinner, ERDWant::Towel, Room->IsCold() ? ERDWant::Warm : ERDWant::Cold, Room->IsBright() ? ERDWant::Dark : ERDWant::Bright, ERDWant::GreenWalls };
+		TArray<ERDWant> Ideas = { ERDWant::Dance, ERDWant::Story, ERDWant::Hide, ERDWant::Armchair, ERDWant::Colleague, ERDWant::Cat, ERDWant::Wine, ERDWant::Scream, ERDWant::Head, ERDWant::Vase, ERDWant::Luggage, ERDWant::Towel, Room->IsCold() ? ERDWant::Warm : ERDWant::Cold, Room->IsBright() ? ERDWant::Dark : ERDWant::Bright, ERDWant::GreenWalls,
+			ERDWant::Water, ERDWant::Cocktail, ERDWant::Bats, ERDWant::Plant, ERDWant::WakeUp, ERDWant::Present, ERDWant::Photo, ERDWant::Coffin, ERDWant::PillowFight };
+		if (ARDFixture::ChoreOf(Room))
+		{
+			Ideas.Append({ ERDWant::Bath, ERDWant::Toilet, ERDWant::BedMade, ERDWant::Knocking });
+		}
+		else
+		{
+			Ideas.Remove(ERDWant::Plant);
+		}
 		if (Hotel->StaffCount() > 1)
 		{
 			Ideas.Add(ERDWant::Choir);
+		}
+		if (Hotel->StaffCount() > 2)
+		{
+			Ideas.Add(ERDWant::Seance);
 		}
 		if (Hotel->Level(ERDUpgrade::Gym) > 0)
 		{
@@ -404,9 +483,16 @@ void ARDGhost::NextWant()
 		if (Hotel->GetContract() == ERDContract::LightsOut)
 		{
 			// There is no power, so do not ask for miracles.
-			Ideas.Remove(ERDWant::Dinner);
 			Ideas.Remove(ERDWant::Bright);
 			Ideas.Remove(ERDWant::Dark);
+		}
+		else
+		{
+			Ideas.Append({ ERDWant::Dinner, ERDWant::Coffee });
+			if (ARDFixture::ChoreOf(Room))
+			{
+				Ideas.Add(ERDWant::Aerial);
+			}
 		}
 		Ideas.Remove(LastWant);
 		// Nobody wants the same thing as the guest next door. There is only one head.
@@ -421,13 +507,9 @@ void ARDGhost::NextWant()
 		{
 			Ideas.Remove(ERDWant::GreenWalls);
 		}
-		Want = Ideas[FMath::RandRange(0, Ideas.Num() - 1)];
 		// Everybody has a favourite, so players learn what to expect of them.
-		const ERDWant Favourite = Kind == ERDGuestKind::Diva ? (Hotel->StaffCount() > 1 && FMath::RandBool() ? ERDWant::Choir : ERDWant::Scream) : Kind == ERDGuestKind::Chef ? ERDWant::Head : Kind == ERDGuestKind::Bride ? ERDWant::Dance : Kind == ERDGuestKind::Miner || Kind == ERDGuestKind::Vampire || Kind == ERDGuestKind::Groom ? ERDWant::Wine : Kind == ERDGuestKind::Pirate ? ERDWant::Luggage : Kind == ERDGuestKind::Librarian ? ERDWant::Story : Kind == ERDGuestKind::Magician ? ERDWant::Hide : ERDWant::Colleague;
-		if (Ideas.Contains(Favourite) && FMath::FRand() < 0.35f)
-		{
-			Want = Favourite;
-		}
+		const ERDWant Favourite = Kind == ERDGuestKind::Diva ? (Hotel->StaffCount() > 1 && FMath::RandBool() ? ERDWant::Choir : ERDWant::Photo) : Kind == ERDGuestKind::Chef ? ERDWant::Dinner : Kind == ERDGuestKind::Bride ? ERDWant::Dance : Kind == ERDGuestKind::Miner ? ERDWant::Coffee : Kind == ERDGuestKind::Vampire ? ERDWant::Coffin : Kind == ERDGuestKind::Groom ? ERDWant::Cocktail : Kind == ERDGuestKind::Pirate ? ERDWant::Luggage : Kind == ERDGuestKind::Librarian ? ERDWant::Story : Kind == ERDGuestKind::Magician ? ERDWant::Hide : Kind == ERDGuestKind::Jester ? ERDWant::PillowFight : ERDWant::Colleague;
+		Want = ARDHotel::Get(this)->Deal(Ideas, Favourite);
 	}
 	Begin(Want);
 	WantEnds = static_cast<float>(Hotel->GetServerWorldTimeSeconds()) + FMath::Max(70.0f, 118.0f - 4.0f * Hotel->GetNight()) * Hotel->PatienceFactor() * (bVip ? 0.7f : 1.0f) * (bLate ? 1.8f : 1.0f) * (1.1f - 0.04f * Hotel->GetRating()) * (Hotel->GetTwist() == ERDTwist::FullMoon ? 0.75f : 1.0f) + 7.0f * Hotel->Level(ERDUpgrade::Pillows);
@@ -447,7 +529,54 @@ void ARDGhost::Begin(ERDWant What)
 	Progress = 0.0f;
 	Dancers.Reset();
 	LastSinger = nullptr;
+	Served = 1.0f;
+	Taste.Reset();
 	Target = HomeSpot();
+	Order = FRDDish();
+	ARDHotel* Desk = ARDHotel::Get(this);
+	const int32 Night = Desk ? Desk->GetNight() : 1;
+	if (What == ERDWant::Dinner)
+	{
+		// Easy to start with. Fussier every few nights.
+		const int32 Most = Night <= 1 ? 1 : Night <= 4 ? 2 : 3;
+		Order.Food = static_cast<uint8>(FMath::RandRange(1, 3));
+		Order.Salt = static_cast<uint8>(FMath::RandRange(Night <= 1 ? 1 : 0, Most));
+		Order.Pepper = static_cast<uint8>(FMath::RandRange(0, Most));
+	}
+	else if (What == ERDWant::Cocktail)
+	{
+		Order.Food = FRDDish::Cocktail;
+		const int32 Shots = Night <= 2 ? 2 : FMath::RandRange(3, 4);
+		for (int32 i = 0; i < Shots; ++i)
+		{
+			// Always at least two colours, or it is not a cocktail.
+			const int32 Which = i == 0 ? FMath::RandRange(0, 2) : i == 1 ? (Order.A ? 1 : Order.B ? 2 : 0) : FMath::RandRange(0, 2);
+			++(Which == 0 ? Order.A : Which == 1 ? Order.B : Order.Salt);
+		}
+	}
+	else if (What == ERDWant::Water || What == ERDWant::Coffee)
+	{
+		Order.Food = What == ERDWant::Water ? FRDDish::Water : FRDDish::Coffee;
+	}
+	else if (What == ERDWant::Bats)
+	{
+		ClearBats();
+		for (int32 i = 0; i < 3; ++i)
+		{
+			if (ARDProp* Bat = ARDProp::Make(GetWorld(), ERDPropKind::Bat, Where()->Inside(FVector(-80 + 80 * i, 0, 0)) + FVector(0, 0, 150), false))
+			{
+				Bat->Nest = Where();
+			}
+		}
+	}
+	if (ARDFixture* Chore = IsChore(What) ? ARDFixture::ChoreOf(Room) : nullptr)
+	{
+		// Somebody may have done it before the guest arrived.
+		if (Chore->GetJob() != What || !Chore->IsJobDone() || WantsDone > 0)
+		{
+			Chore->SetJob(What);
+		}
+	}
 	if (What == ERDWant::Hide)
 	{
 		// Somewhere far from the bedroom, on any floor.
@@ -463,6 +592,41 @@ void ARDGhost::Begin(ERDWant What)
 		{
 			Target = Spots[FMath::RandRange(0, Spots.Num() - 1)];
 		}
+	}
+}
+
+bool ARDGhost::IsChore(ERDWant What)
+{
+	return What == ERDWant::Bath || What == ERDWant::Toilet || What == ERDWant::BedMade || What == ERDWant::Plant || What == ERDWant::Knocking || What == ERDWant::Aerial;
+}
+
+FString ARDGhost::OrderText() const
+{
+	return (Want == ERDWant::Dinner || Want == ERDWant::Cocktail) && !Order.IsEmpty() ? FString::Printf(TEXT("wants %s"), *Order.Recipe()) : WantText(Want);
+}
+
+void ARDGhost::ClearBats()
+{
+	for (TActorIterator<ARDProp> It(GetWorld()); It; ++It)
+	{
+		if (It->Kind == ERDPropKind::Bat && It->Nest == Where())
+		{
+			It->UseUp();
+		}
+	}
+}
+
+void ARDGhost::FeelPillow(ARDPlayer* By, const FVector& At, bool bHitSomebody)
+{
+	if (State != ERDGuestState::Waiting || Want != ERDWant::PillowFight || !Where()->Contains(At))
+	{
+		return;
+	}
+	Progress = FMath::Min(1.0f, Progress + (bHitSomebody ? 0.34f : 0.2f));
+	ARDHotel::Noise(this, ERDNoise::Laugh, GetActorLocation());
+	if (Progress > 0.99f)
+	{
+		Pleased(By);
 	}
 }
 
@@ -513,7 +677,12 @@ void ARDGhost::HearScream(ARDPlayer* By, int32 Worth)
 		LastSinger = By;
 		LastSang = Now;
 	}
-	else if (State == ERDGuestState::Waiting && Want == ERDWant::Story)
+	else if (State == ERDGuestState::Waiting && Want == ERDWant::WakeUp)
+	{
+		const bool bReady = Progress > 0.99f;
+		Pleased(By, bReady ? 1.4f : 0.3f, bReady ? TEXT("Good evening. Right on time.") : TEXT("It was NOT time yet!"));
+	}
+	else if (State == ERDGuestState::Waiting && (Want == ERDWant::Story || Want == ERDWant::Seance))
 	{
 		// Well, now it is awake again.
 		Progress = 0.0f;
@@ -540,11 +709,34 @@ bool ARDGhost::IsSatisfied(ARDPlayer*& By)
 	case ERDWant::Wine:
 	case ERDWant::Towel:
 	case ERDWant::Dumbbell:
+	case ERDWant::Water:
+	case ERDWant::Coffee:
+	case ERDWant::Cocktail:
+	case ERDWant::Present:
+	case ERDWant::Coffin:
 		for (TActorIterator<ARDProp> It(GetWorld()); It; ++It)
 		{
-			const bool bRight = It->Kind == (Want == ERDWant::Head ? ERDPropKind::Head : Want == ERDWant::Vase ? ERDPropKind::Vase : Want == ERDWant::Dinner ? ERDPropKind::Dinner : Want == ERDWant::Armchair ? ERDPropKind::Armchair : Want == ERDWant::Cat ? ERDPropKind::Cat : Want == ERDWant::Wine ? ERDPropKind::Wine : Want == ERDWant::Towel ? ERDPropKind::Towel : Want == ERDWant::Dumbbell ? ERDPropKind::Dumbbell : ERDPropKind::Luggage);
+			const bool bRight = It->Kind == (Want == ERDWant::Head ? ERDPropKind::Head : Want == ERDWant::Vase ? ERDPropKind::Vase : Want == ERDWant::Dinner ? ERDPropKind::Dinner : Want == ERDWant::Armchair ? ERDPropKind::Armchair : Want == ERDWant::Cat ? ERDPropKind::Cat : Want == ERDWant::Wine ? ERDPropKind::Wine : Want == ERDWant::Towel ? ERDPropKind::Towel : Want == ERDWant::Dumbbell ? ERDPropKind::Dumbbell : Want == ERDWant::Water || Want == ERDWant::Coffee ? ERDPropKind::Cup : Want == ERDWant::Cocktail ? ERDPropKind::Glass : Want == ERDWant::Present ? ERDPropKind::Present : Want == ERDWant::Coffin ? ERDPropKind::Coffin : ERDPropKind::Luggage);
 			if (bRight && Where()->Contains(It->GetActorLocation()))
 			{
+				const FRDDish Dish = It->Dish;
+				if ((Want == ERDWant::Water || Want == ERDWant::Coffee) && (Dish.Food != Order.Food || Dish.A == 0))
+				{
+					continue;
+				}
+				if (Want == ERDWant::Cocktail && Dish.IsEmpty())
+				{
+					continue;
+				}
+				if (Want == ERDWant::Water || Want == ERDWant::Coffee)
+				{
+					Served = Dish.A >= 4 ? 1.3f : Dish.A == 3 ? 1.0f : 0.5f;
+					Taste = Dish.A >= 4 ? TEXT("To the brim. Lovely.") : Dish.A == 3 ? TEXT("Did you drink some of this?") : TEXT("Is that all?");
+				}
+				else if (Want == ERDWant::Cocktail || (Want == ERDWant::Dinner && !Dish.IsEmpty()))
+				{
+					Served = FRDDish::Judge(Order, Dish, bVip || ARDHotel::Get(this)->GetNight() >= 4 || Kind == ERDGuestKind::Chef, Taste);
+				}
 				By = It->Grab->IsHeld() ? It->Grab->GetHolder() : It->Grab->LastHolder.Get();
 				if (Want == ERDWant::Dinner)
 				{
@@ -560,7 +752,7 @@ bool ARDGhost::IsSatisfied(ARDPlayer*& By)
 		ARDPlayer* Teller = nullptr;
 		for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
 		{
-			if (It->GetController() && !It->IsDead() && !It->IsTumbling() && !It->Grab->IsHeld() && It->GetVelocity().Size() < 30.0 && Room->Contains(It->GetActorLocation()))
+			if (It->GetController() && !It->IsDead() && !It->IsTumbling() && !It->Grab->IsHeld() && It->GetVelocity().Size() < 30.0 && Where()->Contains(It->GetActorLocation()))
 			{
 				Teller = *It;
 			}
@@ -568,6 +760,62 @@ bool ARDGhost::IsSatisfied(ARDPlayer*& By)
 		Progress = FMath::Clamp(Progress + GetWorld()->GetDeltaSeconds() * (Teller ? 0.1f : -0.05f), 0.0f, 1.0f);
 		By = Teller;
 		return Teller && Progress >= 1.0f;
+	}
+	case ERDWant::Photo:
+	case ERDWant::Seance:
+	{
+		const bool bPhoto = Want == ERDWant::Photo;
+		int32 Still = 0;
+		for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
+		{
+			if (It->GetController() && !It->IsTumbling() && !It->Grab->IsHeld() && It->GetVelocity().Size() < 30.0 && Where()->Contains(It->GetActorLocation()))
+			{
+				++Still;
+				By = *It;
+			}
+		}
+		const int32 Needed = FMath::Min(ARDHotel::Get(this)->StaffCount(), bPhoto ? 2 : 3);
+		Progress = FMath::Clamp(Progress + GetWorld()->GetDeltaSeconds() * (Still >= Needed ? (bPhoto ? 0.34f : 0.14f) : -0.2f), 0.0f, 1.0f);
+		if (Progress < 1.0f)
+		{
+			return false;
+		}
+		ARDHotel::Noise(this, bPhoto ? ERDNoise::Shutter : ERDNoise::Gong, GetActorLocation());
+		Taste = bPhoto ? TEXT("Lovely. I am not in it, of course.") : TEXT("The living have nothing interesting to say. As I suspected.");
+		return true;
+	}
+	case ERDWant::WakeUp:
+		// Asleep. HearScream does the rest.
+		Progress = FMath::Min(1.0f, Progress + GetWorld()->GetDeltaSeconds() / 24.0f);
+		return false;
+	case ERDWant::Bats:
+		for (TActorIterator<ARDProp> It(GetWorld()); It; ++It)
+		{
+			if (It->Kind == ERDPropKind::Bat && !It->IsActorBeingDestroyed() && Where()->Contains(It->GetActorLocation()))
+			{
+				By = nullptr;
+				return false;
+			}
+			if (It->Kind == ERDPropKind::Bat && It->Grab->IsHeld())
+			{
+				By = It->Grab->GetHolder();
+			}
+		}
+		return true;
+	case ERDWant::Bath:
+	case ERDWant::Toilet:
+	case ERDWant::BedMade:
+	case ERDWant::Plant:
+	case ERDWant::Knocking:
+	case ERDWant::Aerial:
+	{
+		const ARDFixture* Chore = ARDFixture::ChoreOf(Room);
+		if (Chore)
+		{
+			Progress = FMath::Clamp(Chore->GetAmount(), 0.0f, 1.0f);
+			By = Chore->GetDoer();
+		}
+		return !Chore || (Chore->GetJob() == Want && Chore->IsJobDone());
 	}
 	case ERDWant::Hide:
 	{
@@ -606,12 +854,41 @@ bool ARDGhost::IsSatisfied(ARDPlayer*& By)
 	}
 }
 
-void ARDGhost::Pleased(ARDPlayer* By)
+void ARDGhost::Pleased(ARDPlayer* By, float Worth, const FString& Verdict)
 {
 	ARDHotel* Hotel = ARDHotel::Get(this);
+	const FString Words = Verdict.IsEmpty() ? FString() : FString::Printf(TEXT(": \"%s\""), *Verdict);
+	const ERDWant Was = Want;
+	if (Worth <= 0.0f)
+	{
+		// That was not food. That was an insult.
+		++WantsDone;
+		Want = ERDWant::None;
+		Hotel->Earn(-10);
+		ARDHotel::Noise(this, ERDNoise::Slap, GetActorLocation());
+		Hotel->Say(FString::Printf(TEXT("%s SLAPS %s%s  -$10"), *GuestName(), By ? *By->StaffName() : TEXT("the air"), *Words));
+		if (By && FVector::Dist(By->GetActorLocation(), GetActorLocation()) < 900.0)
+		{
+			By->Knock((By->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 750.0);
+		}
+		Venue = nullptr;
+		Target = HomeSpot();
+		Progress = 0.0f;
+		Rest = 9.0f;
+		SetState(ERDGuestState::Content);
+		return;
+	}
+	if (Was == ERDWant::Bath && FMath::FRand() < 0.5f)
+	{
+		Follow = ERDWant::Towel;
+	}
+	else if (Was == ERDWant::Dinner && Worth < 1.5f && FMath::FRand() < 0.4f)
+	{
+		Follow = ERDWant::Water;
+	}
 	// A bar that pours properly gets twice as much for a glass of red.
-	const bool bRound = Want == ERDWant::Wine && Hotel->Level(ERDUpgrade::Bar) > 0;
-	const int32 Tip = FMath::RoundToInt((20.0f + PatienceLeft() * 0.6f) * Hotel->TipFactor() * (bVip ? 2.5f : 1.0f) * (bRound ? 2.0f : 1.0f));
+	const bool bRound = (Want == ERDWant::Wine || Want == ERDWant::Cocktail) && Hotel->Level(ERDUpgrade::Bar) > 0;
+	const int32 Tip = FMath::RoundToInt((20.0f + PatienceLeft() * 0.6f) * Hotel->TipFactor() * (bVip ? 2.5f : 1.0f) * (bRound ? 2.0f : 1.0f) * Worth);
 	const bool bWasHiding = Want == ERDWant::Hide;
 	Venue = nullptr;
 	++WantsDone;
@@ -620,10 +897,10 @@ void ARDGhost::Pleased(ARDPlayer* By)
 	Hotel->Earn(Tip);
 	ARDHotel::Noise(this, ERDNoise::Cash, GetActorLocation());
 	Hotel->Deed(ERDDeed::PleasedGuest, By);
-	Hotel->Say(FString::Printf(TEXT("%s is pleased. Tip: $%d"), *GuestName(), Tip));
+	Hotel->Say(FString::Printf(TEXT("%s %s%s  Tip: $%d"), *GuestName(), Worth < 0.7f ? TEXT("is not impressed") : TEXT("is pleased"), *Words, Tip));
 	Hotel->WeddingNews(this, bWasHiding);
 	Want = ERDWant::None;
-	Rest = FMath::RandRange(9.0f, 16.0f) * Hotel->RestFactor();
+	Rest = Follow != ERDWant::None ? 3.0f : FMath::RandRange(9.0f, 16.0f) * Hotel->RestFactor();
 	SetState(ERDGuestState::Content);
 }
 
@@ -642,6 +919,7 @@ void ARDGhost::RunOutOfPatience()
 {
 	ARDHotel* Hotel = ARDHotel::Get(this);
 	++WantsDone;
+	ClearBats();
 	Want = ERDWant::None;
 	Hotel->Earn(-15);
 	if (Hotel->Possess(this))
@@ -881,7 +1159,7 @@ void ARDGhost::Tick(float DeltaSeconds)
 		if (ArriveDelay >= 0.0f && StateTime > ArriveDelay)
 		{
 			// The desk spots are just inside the front door, one per guest.
-			Target = Door + FVector(-520.0f, 0.0f, 0.0f);
+			Target = Door + FVector(-1480.0f, 0.0f, 0.0f);
 			SetState(ERDGuestState::AtDesk);
 			ARDHotel::Noise(this, ERDNoise::Moan, Target);
 			Hotel->Say(FString::Printf(TEXT("%s is at reception"), *GuestName()));
@@ -906,7 +1184,7 @@ void ARDGhost::Tick(float DeltaSeconds)
 		ARDPlayer* By = nullptr;
 		if (StateTime > 1.5f && IsSatisfied(By))
 		{
-			Pleased(By);
+			Pleased(By, Served, Taste);
 		}
 		else if (PatienceLeft() <= 0.0f)
 		{

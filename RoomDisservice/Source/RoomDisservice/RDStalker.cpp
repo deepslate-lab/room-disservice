@@ -61,6 +61,8 @@ void ARDStalker::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ARDStalker, bHunting);
+	DOREPLIFETIME(ARDStalker, bTwin);
+	DOREPLIFETIME(ARDStalker, bGlimpse);
 }
 
 void ARDStalker::BeginPlay()
@@ -80,15 +82,15 @@ void ARDStalker::BeginPlay()
 	}
 }
 
-bool ARDStalker::IsWatched() const
+bool ARDStalker::IsWatched(ARDPlayer** By) const
 {
-	const FVector Middle = GetActorLocation() + Chest;
+	const FVector Middle = GetActorLocation() + (bTwin ? Chest * 0.45 : Chest);
 	for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
 	{
 		const FVector Eye = It->GetPawnViewLocation();
 		const FVector Way = Middle - Eye;
 		// Somebody being carried or knocked over is too busy to stare.
-		if (!It->GetController() || It->IsStunned() || It->IsDead() || Way.Size() > 2500.0)
+		if (!It->GetController() || It->IsStunned() || It->IsDead() || It->IsHiding() || Way.Size() > 2500.0)
 		{
 			continue;
 		}
@@ -99,6 +101,10 @@ bool ARDStalker::IsWatched() const
 		FHitResult Hit;
 		if (!GetWorld()->LineTraceSingleByObjectType(Hit, Eye, Middle, FCollisionObjectQueryParams(ECC_WorldStatic)))
 		{
+			if (By)
+			{
+				*By = *It;
+			}
 			return true;
 		}
 	}
@@ -142,7 +148,7 @@ void ARDStalker::Catch(ARDPlayer* Who)
 		{
 			Who->Die();
 		}
-		Hotel->Say(Who->IsDead() ? FString::Printf(TEXT("The Previous Manager got %s. Carry them to the medical bay."), *Who->StaffName()) : Hotel->IsSecretOpen() ? FString::Printf(TEXT("The Previous Manager works for you now. He still gave %s a fright"), *Who->StaffName()) : FString::Printf(TEXT("The Previous Manager found %s"), *Who->StaffName()));
+		Hotel->Say(Who->IsDead() ? FString::Printf(TEXT("%s got %s. Carry them to the medical bay."), bTwin ? TEXT("The Night Porter") : TEXT("The Previous Manager"), *Who->StaffName()) : Hotel->IsSecretOpen() ? FString::Printf(TEXT("The Previous Manager works for you now. He still gave %s a fright"), *Who->StaffName()) : FString::Printf(TEXT("The Previous Manager found %s"), *Who->StaffName()));
 	}
 	HideFarAway();
 	WakeAt = GetWorld()->GetTimeSeconds() + 7.0;
@@ -151,15 +157,29 @@ void ARDStalker::Catch(ARDPlayer* Who)
 void ARDStalker::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	for (UStaticMeshComponent* Piece : Parts) { Piece->SetVisibility(bHunting); }
-	for (UStaticMeshComponent* Eye : Eyes) { Eye->SetVisibility(bHunting); }
+	const bool bShow = bHunting || bGlimpse;
+	for (UStaticMeshComponent* Piece : Parts) { Piece->SetVisibility(bShow); }
+	for (UStaticMeshComponent* Eye : Eyes) { Eye->SetVisibility(bShow); }
+	if (bTwin && GetActorScale3D().Z > 0.9)
+	{
+		SetActorScale3D(FVector(0.62, 0.62, 0.45));
+		for (UStaticMeshComponent* Eye : Eyes)
+		{
+			Cast<UMaterialInstanceDynamic>(Eye->GetMaterial(0))->SetVectorParameterValue(TEXT("Color"), FLinearColor(9.0f, 0.3f, 0.1f));
+		}
+	}
 	ARDHotel* Hotel = ARDHotel::Get(this);
 	if (!HasAuthority() || !Hotel)
 	{
 		return;
 	}
 	const double Now = GetWorld()->GetTimeSeconds();
-	const bool bDark = Hotel->GetPhase() == ERDPhase::Night && !Hotel->HasPower();
+	if (bGlimpse && Now > GlimpseEnds)
+	{
+		bGlimpse = false;
+		ForceNetUpdate();
+	}
+	const bool bDark = Hotel->GetPhase() == ERDPhase::Night && !Hotel->HasPower() && (!bTwin || Hotel->GetNight() >= 4);
 	if (bDark != bHunting)
 	{
 		bHunting = bDark;
@@ -167,7 +187,7 @@ void ARDStalker::Tick(float DeltaSeconds)
 		if (bHunting)
 		{
 			HideFarAway();
-			WakeAt = Now + 6.0;
+			WakeAt = Now + (bTwin ? 14.0 : 6.0);
 			WarnAt = WakeAt;
 		}
 	}
@@ -179,25 +199,72 @@ void ARDStalker::Tick(float DeltaSeconds)
 	{
 		WarnAt = 0.0;
 		ARDHotel::Noise(this, ERDNoise::Moan, GetActorLocation());
-		Hotel->Say(TEXT("Something is walking in the dark. If you see it, do not look away."));
+		Hotel->Say(bTwin ? TEXT("There is another one. Small, with red eyes. Do NOT look at that one.") : TEXT("Something is walking in the dark. If you see it, do not look away. Or hide in a wardrobe."));
 	}
 	ARDPlayer* Prey = nullptr;
 	for (TActorIterator<ARDPlayer> It(GetWorld()); It; ++It)
 	{
-		if (It->GetController() && !It->IsDead() && !It->IsStunned() && !It->IsTumbling() && !It->Grab->IsHeld()
+		if (It->GetController() && !It->IsDead() && !It->IsHiding() && !It->IsStunned() && !It->IsTumbling() && !It->Grab->IsHeld()
 			&& (!Prey || FVector::DistSquared(It->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Prey->GetActorLocation(), GetActorLocation())))
 		{
 			Prey = *It;
 		}
 	}
-	if (!Prey || IsWatched())
+	ARDPlayer* Rude = nullptr;
+	const bool bSeen = IsWatched(&Rude);
+	if (bTwin)
 	{
+		// The other way round: it drifts about until somebody stares at it.
+		Prey = bSeen && Rude ? Rude : Prey;
+	}
+	if (!Prey || (bSeen && !bTwin))
+	{
+		Anger = 0.0f;
 		return;
 	}
 	const FVector Feet = Prey->GetActorLocation() - FVector(0, 0, 90);
-	SetActorLocationAndRotation(FMath::VInterpConstantTo(GetActorLocation(), Feet, DeltaSeconds, Pace), FRotator(0, (Feet - GetActorLocation()).Rotation().Yaw, 0));
-	if (FVector::Dist(GetActorLocation(), Feet) < Reach)
+	const double Far = FVector::Dist(GetActorLocation(), Feet);
+	Anger = FMath::Min(1.0f, Anger + DeltaSeconds / 25.0f);
+	// A person walks at about 520, so running always helps. For a while.
+	const float Speed = bTwin ? (bSeen ? 400.0f : 60.0f) : Pace * (1.0f + 0.55f * Anger);
+	SetActorLocationAndRotation(FMath::VInterpConstantTo(GetActorLocation(), Feet, DeltaSeconds, Speed), FRotator(0, (Feet - GetActorLocation()).Rotation().Yaw, 0));
+	if (Now > NextStep && Speed > 100.0f)
 	{
+		NextStep = Now + 130.0 / Speed;
+		ARDHotel::Noise(this, ERDNoise::Step, GetActorLocation());
+	}
+	if (Now > NextBreath && Far < 700.0)
+	{
+		NextBreath = Now + 3.2;
+		ARDHotel::Noise(this, ERDNoise::Breath, GetActorLocation() + Chest);
+	}
+	if (Far < Reach)
+	{
+		Anger = 0.0f;
 		Catch(Prey);
 	}
+}
+
+bool ARDStalker::Glimpse(ARDPlayer* Who)
+{
+	if (bHunting || !Who)
+	{
+		return false;
+	}
+	const FVector Eye = Who->GetPawnViewLocation();
+	const FVector Ahead = Who->GetControlRotation().Vector().GetSafeNormal2D();
+	FHitResult Hit;
+	const bool bWall = GetWorld()->LineTraceSingleByObjectType(Hit, Eye, Eye + Ahead * 1100.0, FCollisionObjectQueryParams(ECC_WorldStatic));
+	const double Room = bWall ? Hit.Distance : 1100.0;
+	if (Room < 450.0)
+	{
+		return false;
+	}
+	const FVector Feet = Who->GetActorLocation() - FVector(0, 0, 90) + Ahead * (Room - 110.0);
+	SetActorLocationAndRotation(Feet, (-Ahead).Rotation());
+	bGlimpse = true;
+	GlimpseEnds = GetWorld()->GetTimeSeconds() + 0.9;
+	ARDHotel::Noise(this, ERDNoise::Breath, Who->GetActorLocation() - Ahead * 120.0);
+	ForceNetUpdate();
+	return true;
 }

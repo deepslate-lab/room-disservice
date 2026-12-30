@@ -8,6 +8,8 @@
 #include "RDHotel.h"
 #include "RDLobby.h"
 #include "RDMic.h"
+#include "RDPad.h"
+#include "Framework/Application/SlateApplication.h"
 #include "RDPlayer.h"
 #include "RDProp.h"
 #include "RDRoom.h"
@@ -18,6 +20,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -144,6 +147,9 @@ void ARDSelfTest::Tick(float DeltaSeconds)
 		{
 			bStarted = true;
 			Timer = 0.0f;
+			// Whoever owns this computer may have turned things right up or down. The tests start from the middle and never save it.
+			URDControls::Me().MusicVolume = 6;
+			URDControls::Me().ShoutLevel = 6;
 			if (ARDHotel::Get(this)->IsOpen())
 			{
 				int32 Half = 0;
@@ -152,11 +158,15 @@ void ARDSelfTest::Tick(float DeltaSeconds)
 				{
 					BuildLobbySteps();
 				}
-				else if (ARDHotel::Get(this)->IsLobby() && Half != 3)
+				else if (ARDHotel::Get(this)->IsLobby() && Half < 3)
 				{
 					ARDHotel::Get(this)->StartPhase(ERDPhase::Prep);
 				}
-				if (Half == 3)
+				if (Half == 4)
+				{
+					BuildVersion5Steps();
+				}
+				else if (Half == 3)
 				{
 					BuildVersion4Steps();
 				}
@@ -187,6 +197,40 @@ static const FVector DummySpot(-600, -500, 90);
 
 void ARDSelfTest::BuildSteps()
 {
+	// Made-up messages from a PlayStation controller: a DualSense on a cable, a DualShock 4 on Bluetooth, and nonsense.
+	Step(0.1f, [this]
+	{
+		uint8 Bytes[78] = {};
+		FRDPadState Pad;
+		Bytes[0] = 0x01; Bytes[1] = 255; Bytes[2] = Bytes[3] = Bytes[4] = 128; Bytes[6] = 255; Bytes[8] = 0x28;
+		const bool bFive = URDPad::Read(Bytes, 64, true, Pad) && Pad.Axes[0] > 0.98f && Pad.Axes[1] == 0.0f && Pad.Axes[5] > 0.98f && (Pad.Buttons & 0xFFFFu) == ((1u << 0) | (1u << 7));
+		FMemory::Memzero(Bytes);
+		Bytes[0] = 0x11; Bytes[3] = Bytes[5] = Bytes[6] = 128; Bytes[4] = 0; Bytes[7] = 0x80; Bytes[8] = 0x20;
+		const bool bFour = URDPad::Read(Bytes, 78, false, Pad) && Pad.Axes[1] > 0.98f && (Pad.Buttons & 0xFFFFu) == ((1u << 3) | (1u << 9) | (1u << 12));
+		Bytes[0] = 0x77;
+		Check(bFive && bFour && !URDPad::Read(Bytes, 78, false, Pad), TEXT("PlayStation controllers are understood"));
+		if (URDPad* Hands = GetGameInstance()->GetSubsystem<URDPad>())
+		{
+			// A test window is never clicked on, so hand it the controller the way a click would.
+			FSlateApplication::Get().SetAllUserFocusToGameViewport();
+			Pad = FRDPadState();
+			Pad.Buttons = 1u << 0;
+			Hands->Feed(Pad);
+		}
+	});
+	Step(0.15f, [this]
+	{
+		// A copy without a picture has no window to receive buttons.
+		if (FApp::CanEverRender())
+		{
+			Check(HostPlayer->GetVelocity().Z > 50.0, TEXT("a PlayStation button press makes somebody jump"));
+		}
+		if (URDPad* Hands = GetGameInstance()->GetSubsystem<URDPad>())
+		{
+			Hands->Feed(FRDPadState());
+		}
+	});
+	Step(1.0f, [] {});
 	{
 		const ERDPad Before = URDControls::Get();
 		URDControls::Set(ERDPad::PlayStation);
@@ -474,6 +518,10 @@ void ARDSelfTest::ClientDo(FName What)
 		const FVector Mine(Hotel->GetMeals() * 100 + Hotel->CountBulbs(), Hotel->CountLoosePlanks() * 100 + static_cast<int32>(Hotel->GetGoal()) * 10 + static_cast<int32>(Hotel->GetContract()), Hotel->GetRating() * 100.0);
 		Check(Mine.Equals(TruthNow, 0.6), FString::Printf(TEXT("the friend sees the same stock, planks, goal and stars (%s, host says %s)"), *Mine.ToCompactString(), *TruthNow.ToCompactString()));
 	}
+	else if (What.ToString().StartsWith(TEXT("New")))
+	{
+		SeeVersion5(What);
+	}
 	else if (What == TEXT("Ready"))
 	{
 		Friend->PressReady();
@@ -486,7 +534,7 @@ void ARDSelfTest::ClientDo(FName What)
 		{
 			Hidden += It->Kind == ERDFixtureKind::HotelGate && It->IsShut();
 		}
-		Check(Hotel->IsLobby() && Hidden == 5 && HostPlayer->StaffName() == TEXT("Mop") && Friend->StaffName() == TEXT("mop 2") && HostPlayer->GetStaffNumber() == 9, FString::Printf(TEXT("sees the closed lobby, names and uniforms (%s, %s, %d shutters)"), *HostPlayer->StaffName(), *Friend->StaffName(), Hidden));
+		Check(Hotel->IsLobby() && Hidden == 7 && HostPlayer->StaffName() == TEXT("Mop") && Friend->StaffName() == TEXT("mop 2") && HostPlayer->GetStaffNumber() == 9, FString::Printf(TEXT("sees the closed lobby, names and uniforms (%s, %s, %d shutters)"), *HostPlayer->StaffName(), *Friend->StaffName(), Hidden));
 		LookAt(Friend, HostPlayer->GetActorLocation() + FVector(0, 0, 20));
 		Shot(TEXT("L6_friend_view"));
 	}
@@ -584,16 +632,16 @@ void ARDSelfTest::BuildVersion4Steps()
 	Step(0.5f, [this, Boss, Make] { Boss()->SetMenuOpen(false); Make(ERDPropKind::Vase, FVector(560, 60, 30)); Place(HostPlayer, FVector(680, 60, 90), FVector(560, 60, 30)); });
 	Step(1.0f, [this] { LookAt(HostPlayer, Prop->GetActorLocation()); });
 	Step(0.3f, [this] { HostPlayer->PressGrab(); });
-	Step(0.8f, [this] { Place(HostPlayer, FVector(530, -350, 90), FVector(385, -350, 100)); });
-	Step(0.9f, [this] { LookAt(HostPlayer, FVector(500, -350, 150)); });
+	Step(0.8f, [this] { Place(HostPlayer, FVector(375, 215, 90), FVector(520, 215, 100)); });
+	Step(0.9f, [this] { LookAt(HostPlayer, FVector(405, 215, 150)); });
 	Step(0.6f, [this]
 	{
 		Check(HostPlayer->GetCarried() == Prop->Grab && Prop->GetActorLocation().Z - Prop->Grab->Under > 100.0, FString::Printf(TEXT("a carried vase clears the desk (bottom at %.0f, desk at 100)"), Prop->GetActorLocation().Z - Prop->Grab->Under));
-		LookAt(HostPlayer, FVector(395, -350, 101));
+		LookAt(HostPlayer, FVector(510, 215, 101));
 	});
 	Step(0.6f, [this] { FVector Spot; Check(HostPlayer->FindPlace(HostPlayer->GetControlRotation().Vector(), Spot), TEXT("looking at the desk offers to place it there")); Shot(TEXT("v2_place")); });
 	Step(0.3f, [this] { HostPlayer->PressGrab(); });
-	Step(1.5f, [this] { const FVector At = Prop->GetActorLocation(); Check(!HostPlayer->GetCarried() && At.Z > 105.0 && At.X > 345.0 && At.X < 425.0, FString::Printf(TEXT("and it stays standing on the desk (%s)"), *At.ToCompactString())); Prop->Destroy(); });
+	Step(1.5f, [this] { const FVector At = Prop->GetActorLocation(); Check(!HostPlayer->GetCarried() && At.Z > 105.0 && At.X > 475.0 && At.X < 565.0, FString::Printf(TEXT("and it stays standing on the desk (%s)"), *At.ToCompactString())); Prop->Destroy(); });
 
 	// ---- Rent and prices.
 	Step(0.2f, [this, Hotel] { Check(Hotel()->GetRent() > 100 && Hotel()->Price(ERDUpgrade::Coffee) >= 250 && Hotel()->Price(ERDUpgrade::Rooms) >= 600, FString::Printf(TEXT("prices are serious now (rent $%d, coffee $%d, rooms $%d for two)"), Hotel()->GetRent(), Hotel()->Price(ERDUpgrade::Coffee), Hotel()->Price(ERDUpgrade::Rooms))); Hotel()->SetMoney(5000); });
@@ -623,14 +671,14 @@ void ARDSelfTest::BuildVersion4Steps()
 		Boss()->Click(ERDClick::Contract + static_cast<int32>(ERDContract::CursedFloors));
 	});
 	Step(0.5f, [this, Hotel] { Check(Hotel()->GetContract() == ERDContract::CursedFloors, TEXT("a contract can be signed")); Shot(TEXT("v5_contracts")); });
-	Step(0.5f, [this, Key, Boss] { Key(EKeys::Escape); Check(Boss()->GetPanel() == ERDPanel::None && !Boss()->IsMenuOpen(), TEXT("Esc logs off")); Place(HostPlayer, FVector(1060, 0, 90), FVector(1420, 0, 40)); LookAt(HostPlayer, FVector(1420, 0, 40)); });
-	Until(16.0f, [this, Hotel, Count] { return Hotel()->OnTheWay() == 0; }, [this, Hotel, Count] { Check(Hotel()->CountBulbs() == OldHat + 3 && Count(ERDPropKind::Groceries) == 1 && Count(ERDPropKind::Duck) == 20, FString::Printf(TEXT("the van delivers outside the door (%d bulbs, %d food, %d ducks)"), Hotel()->CountBulbs(), Count(ERDPropKind::Groceries), Count(ERDPropKind::Duck))); });
+	Step(0.5f, [this, Key, Boss] { Key(EKeys::Escape); Check(Boss()->GetPanel() == ERDPanel::None && !Boss()->IsMenuOpen(), TEXT("Esc logs off")); Place(HostPlayer, FVector(2060, 0, 90), FVector(3420, -330, 40)); LookAt(HostPlayer, FVector(3420, -330, 40)); });
+	Until(16.0f, [this, Hotel, Count] { return Hotel()->OnTheWay() == 0; }, [this, Hotel, Count] { Check(Hotel()->CountBulbs() == OldHat + 3 && Count(ERDPropKind::Groceries) == 1 && Count(ERDPropKind::Duck) == 20, FString::Printf(TEXT("the truck delivers outside the door (%d bulbs, %d food, %d ducks)"), Hotel()->CountBulbs(), Count(ERDPropKind::Groceries), Count(ERDPropKind::Duck))); });
 	Step(1.2f, [this] { Shot(TEXT("v6_porch")); });
 	Step(0.5f, [this, Hotel] { Hotel()->StartPhase(ERDPhase::Prep); });
 	Step(1.5f, [this, Hotel, Count] { Check(Count(ERDPropKind::Duck) == 0 && Count(ERDPropKind::Groceries) == 1 && Hotel()->CountBulbs() == OldHat + 3, TEXT("the ducks go home, the shopping stays")); OldHat = Hotel()->GetMeals(); });
-	Step(0.2f, [this, Hotel, Find, Count] { for (TActorIterator<ARDProp> It(GetWorld()); It; ++It) { if (It->Kind == ERDPropKind::Groceries) { Prop = *It; } } const FVector Pot = Find(ERDFixtureKind::Cooker)->GetActorLocation(); Prop->Grab->LastHolder = HostPlayer; Prop->SetActorLocation(Pot + FVector(-90, 0, 110), false, nullptr, ETeleportType::TeleportPhysics); Prop->Mesh->SetPhysicsLinearVelocity(FVector(500, 0, 0)); });
+	Step(0.2f, [this, Hotel, Find, Count] { for (TActorIterator<ARDProp> It(GetWorld()); It; ++It) { if (It->Kind == ERDPropKind::Groceries) { Prop = *It; } } const FVector Pot = Find(ERDFixtureKind::Cooker)->GetActorLocation(); Prop->Grab->LastHolder = HostPlayer; Prop->SetActorLocation(Pot + FVector(0, 120, 75), false, nullptr, ETeleportType::TeleportPhysics); Prop->Mesh->SetPhysicsLinearVelocity(FVector(0, -500, 50)); });
 	Step(1.0f, [this, Hotel, Count] { Check(Hotel()->GetMeals() == OldHat + 3 && Count(ERDPropKind::Groceries) == 0, FString::Printf(TEXT("food thrown at the cooker fills the larder (%d dinners)"), Hotel()->GetMeals())); Hotel()->SetStock(0, 0); Coins = Hotel()->GetMoney(); });
-	Step(0.3f, [this, Hotel, Find] { ARDFixture* Pot = Find(ERDFixtureKind::Cooker); Pot->UseBy(HostPlayer); Check(!Pot->IsCooking(), TEXT("no food, no dinner")); Hotel()->SetStock(1, 0); Pot->UseBy(HostPlayer); Check(Pot->IsCooking() && Hotel()->GetMeals() == 0, TEXT("a dinner uses up food")); });
+	Step(0.3f, [this, Hotel, Find] { ARDFixture* Cold = Find(ERDFixtureKind::Fridge); Cold->UseBy(HostPlayer); Check(!HostPlayer->GetCarried(), TEXT("no food, no dinner")); Hotel()->SetStock(1, 0); Cold->UseBy(HostPlayer); Check(HostPlayer->GetCarried() && Hotel()->GetMeals() == 0, TEXT("taking meat uses up food")); Cold->UseBy(HostPlayer); Check(!HostPlayer->GetCarried() && Hotel()->GetMeals() == 1, TEXT("and it can be put back")); });
 
 	// ---- Bulbs run out.
 	Step(0.3f, [this, Hotel, Make] { ARDRoom* Room = Hotel()->GetRooms()[0]; Room->BreakLamp(nullptr); Make(ERDPropKind::Bulb, Room->Inside(FVector(0, 0, 100))); OldHat = Hotel()->CountBulbs(); Prop->ScrewIn(Room, HostPlayer); });
@@ -655,19 +703,19 @@ void ARDSelfTest::BuildVersion4Steps()
 	Step(0.2f, [this, Hotel, Make]
 	{
 		Machine = nullptr;
-		for (TActorIterator<ARDFixture> It(GetWorld()); It; ++It) { if (It->Kind == ERDFixtureKind::Plank && FVector::Dist2D(It->GetActorLocation(), FVector(-560, -30, 0)) < 5.0 && It->GetActorLocation().Z < 50.0) { Machine = *It; } }
+		for (TActorIterator<ARDFixture> It(GetWorld()); It; ++It) { if (It->Kind == ERDFixtureKind::Plank && FVector::Dist2D(It->GetActorLocation(), FVector(-700, -60, 0)) < 5.0 && It->GetActorLocation().Z < 50.0) { Machine = *It; } }
 		Machine->Loosen(nullptr);
-		Place(HostPlayer, FVector(-250, -30, 90), FVector(-900, -30, 90));
-		Make(ERDPropKind::Vase, FVector(-250, -30, 180));
+		Place(HostPlayer, FVector(-390, -60, 90), FVector(-1050, -60, 90));
+		Make(ERDPropKind::Vase, FVector(-390, -60, 180));
 		Prop->Grab->Take(HostPlayer);
 	});
-	Step(0.8f, [this] { LookAt(HostPlayer, FVector(-900, -30, 90)); Shot(TEXT("v7_plank")); });
+	Step(0.8f, [this] { LookAt(HostPlayer, FVector(-1050, -60, 90)); Shot(TEXT("v7_plank")); });
 	for (int32 i = 0; i < 40; ++i)
 	{
 		Step(0.02f, [this] { if (HostPlayer->GetCarried()) { HostPlayer->GetCharacterMovement()->Velocity = FVector(-480, 0, 0); } });
 	}
 	Step(0.3f, [this] { Check(!HostPlayer->GetCarried() && (HostPlayer->IsTumbling() || HostPlayer->IsStunned()), TEXT("walking over a loose plank trips you and you drop everything")); });
-	Step(1.6f, [this] { if (IsValid(Prop)) { Prop->Destroy(); } Place(HostPlayer, FVector(-440, -30, 90), Machine->GetActorLocation()); });
+	Step(1.6f, [this] { if (IsValid(Prop)) { Prop->Destroy(); } Place(HostPlayer, FVector(-580, -60, 90), Machine->GetActorLocation()); });
 	Step(0.4f, [this] { LookAt(HostPlayer, Machine->GetActorLocation()); Coins = ARDHotel::Get(this)->CountLoosePlanks(); });
 	for (int32 i = 0; i < 3; ++i)
 	{
@@ -691,24 +739,24 @@ void ARDSelfTest::BuildVersion4Steps()
 		Hotel()->StartPhase(ERDPhase::Night);
 		Hotel()->SetContract(ERDContract::None);
 	});
-	Step(0.5f, [this, Hotel, Make] { ARDGhost* Guest = Hotel()->GetGuests()[0]; ARDRoom* Gym = Hotel()->GetAmenities()[0]; Guest->SendTo(Gym); Guest->ForceWant(ERDWant::Towel, 60.0f); Place(HostPlayer, FVector(960, 780, 90), FVector(960, 1000, 90)); Place(Friend, FVector(800, 100, 90), FVector(0, 0, 90)); });
-	Step(3.5f, [this, Hotel] { LookAt(HostPlayer, Hotel()->GetGuests()[0]->GetActorLocation() + FVector(0, 0, 100)); });
-	Step(0.5f, [this, Hotel, Make] { Shot(TEXT("v8_gym")); Check(Hotel()->GetAmenities()[0]->Contains(Hotel()->GetGuests()[0]->GetActorLocation()), TEXT("a guest goes to the gym")); Make(ERDPropKind::Towel, FVector(900, 1000, 60)); });
-	Step(1.5f, [this, Hotel] { Check(Hotel()->GetGuests()[0]->GetState() == ERDGuestState::Content && Hotel()->GetGuests()[0]->Where() == Hotel()->GetGuests()[0]->GetRoom(), TEXT("room service in the gym counts, and then they go home")); Place(HostPlayer, FVector(995, -780, 90), FVector(995, -1200, 90)); });
-	Step(0.5f, [this] { LookAt(HostPlayer, FVector(960, -1300, 90)); });
+	Step(0.5f, [this, Hotel, Make] { ARDGhost* Guest = Hotel()->GetGuests()[0]; ARDRoom* Gym = Hotel()->GetAmenities()[0]; Guest->SendTo(Gym); Guest->ForceWant(ERDWant::Towel, 60.0f); Place(HostPlayer, FVector(375, -1010, 90), FVector(375, -1430, 90)); Place(Friend, FVector(800, 100, 90), FVector(0, 0, 90)); });
+	Until(16.0f, [Hotel] { return Hotel()->GetAmenities()[0]->Contains(Hotel()->GetGuests()[0]->GetActorLocation()); }, [this, Hotel] { LookAt(HostPlayer, Hotel()->GetGuests()[0]->GetActorLocation() + FVector(0, 0, 100)); });
+	Step(0.5f, [this, Hotel, Make] { Shot(TEXT("v8_gym")); Check(Hotel()->GetAmenities()[0]->Contains(Hotel()->GetGuests()[0]->GetActorLocation()), TEXT("a guest goes to the gym")); Make(ERDPropKind::Towel, FVector(400, -1250, 60)); });
+	Step(1.5f, [this, Hotel] { Check(Hotel()->GetGuests()[0]->GetState() == ERDGuestState::Content && Hotel()->GetGuests()[0]->Where() == Hotel()->GetGuests()[0]->GetRoom(), TEXT("room service in the gym counts, and then they go home")); Place(HostPlayer, FVector(1795, -780, 90), FVector(1795, -1200, 90)); });
+	Step(0.5f, [this] { LookAt(HostPlayer, FVector(1720, -1400, 90)); });
 	Step(0.4f, [this] { Shot(TEXT("v9_bar")); });
-	Step(0.4f, [this] { Place(HostPlayer, FVector(-330, -770, -260), FVector(-480, -1150, -260)); });
-	Step(0.5f, [this] { LookAt(HostPlayer, FVector(-480, -1150, -300)); });
+	Step(0.4f, [this] { Place(HostPlayer, FVector(-480, 330, -260), FVector(-500, 700, -260)); });
+	Step(0.5f, [this] { LookAt(HostPlayer, FVector(-500, 700, -300)); });
 	Step(0.4f, [this] { Shot(TEXT("v10_spa")); });
 
 	// ---- Family photo of the new guests.
 	Step(0.4f, [this, Hotel]
 	{
 		const ERDGuestKind New[] = { ERDGuestKind::Vampire, ERDGuestKind::Pirate, ERDGuestKind::Librarian, ERDGuestKind::Jester, ERDGuestKind::Magician, ERDGuestKind::Groom };
-		for (int32 i = 0; i < 6; ++i) { Hotel()->GetGuests()[i]->BecomeKind(New[i]); Hotel()->GetGuests()[i]->ReturnFrom(FVector(420, -100 + 105 * i, 5), true); }
-		Place(HostPlayer, FVector(850, 160, 90), FVector(420, 160, 120));
+		for (int32 i = 0; i < 6; ++i) { Hotel()->GetGuests()[i]->BecomeKind(New[i]); Hotel()->GetGuests()[i]->ReturnFrom(FVector(700, -450 + 105 * i, 5), true); }
+		Place(HostPlayer, FVector(1130, -190, 90), FVector(700, -190, 120));
 	});
-	Step(0.5f, [this] { LookAt(HostPlayer, FVector(420, 160, 125)); });
+	Step(0.5f, [this] { LookAt(HostPlayer, FVector(700, -190, 125)); });
 	Step(0.2f, [this] { Shot(TEXT("v11_ghosts")); });
 	Step(0.8f, [this, Hotel, Find, Count]
 	{
@@ -735,8 +783,8 @@ void ARDSelfTest::BuildVersion4Steps()
 	});
 
 	// ---- Cameras.
-	Step(2.5f, [this] { Place(HostPlayer, FVector(230, -300, 90), FVector(18, -300, 175)); });
-	Step(0.5f, [this] { LookAt(HostPlayer, FVector(18, -300, 172)); });
+	Step(2.5f, [this] { Place(HostPlayer, FVector(230, 480, 90), FVector(18, 480, 175)); });
+	Step(0.5f, [this] { LookAt(HostPlayer, FVector(18, 480, 172)); });
 	Step(0.8f, [this, Hotel, Find]
 	{
 		Shot(TEXT("v12_cameras"));
@@ -764,8 +812,8 @@ void ARDSelfTest::BuildVersion4Steps()
 	});
 
 	// ---- The key, the wedding and the inspector.
-	Step(0.4f, [this, Hotel, Make] { Coins = Hotel()->GetMoney(); for (int32 i = 0; i < ARDHotel::KeysNeeded; ++i) { Make(ERDPropKind::KeyPiece, FVector(500, 200, 60)); Hotel()->FoundKey(Prop, HostPlayer); } Check(Hotel()->IsSecretOpen() && Hotel()->GetMoney() == Coins + 1500 && HostPlayer->HasCrown(), TEXT("four key pieces open the locked room, with a reward")); Place(HostPlayer, FVector(265, -60, 430), FVector(265, -500, 430)); });
-	Step(0.6f, [this] { LookAt(HostPlayer, FVector(265, -600, 390)); });
+	Step(0.4f, [this, Hotel, Make] { Coins = Hotel()->GetMoney(); for (int32 i = 0; i < ARDHotel::KeysNeeded; ++i) { Make(ERDPropKind::KeyPiece, FVector(500, 200, 60)); Hotel()->FoundKey(Prop, HostPlayer); } Check(Hotel()->IsSecretOpen() && Hotel()->GetMoney() == Coins + 1500 && HostPlayer->HasCrown(), TEXT("four key pieces open the locked room, with a reward")); Place(HostPlayer, FVector(1280, -1030, 432), FVector(1700, -1030, 430)); });
+	Step(0.6f, [this] { LookAt(HostPlayer, FVector(1700, -1200, 390)); });
 	Step(0.4f, [this] { Shot(TEXT("v14_secret")); });
 	Step(0.4f, [this, Hotel]
 	{
@@ -835,11 +883,11 @@ void ARDSelfTest::BuildVersion4Steps()
 			FRDLook Outfit;
 			Outfit.Hat = i ? 10 : 6;
 			Each->Introduce(FString(), 12 + i, Outfit);
-			Place(Each, FVector(280 + 130 * i, 1010, 90), FVector(280 + 130 * i, 700, 90));
+			Place(Each, FVector(480 + 130 * i, 1170, 90), FVector(480 + 130 * i, 900, 90));
 			++i;
 		}
-		Place(HostPlayer, FVector(345, 760, 90), FVector(345, 1010, 90));
-		LookAt(HostPlayer, FVector(345, 1010, 100));
+		Place(HostPlayer, FVector(545, 950, 90), FVector(545, 1170, 90));
+		LookAt(HostPlayer, FVector(545, 1170, 100));
 	});
 	Step(0.6f, [this] { Check(HostPlayer->PickUniform(15) && Friend->GetStaffNumber() == 12, TEXT("and then they can be worn")); Shot(TEXT("v16_hats")); });
 	Step(1.0f, [this] { Tell(TEXT("Quit")); });
@@ -871,9 +919,9 @@ void ARDSelfTest::BuildLobbySteps()
 		HostPlayer->Introduce(TEXT("Mop<>"), 9, FRDLook());
 		Friend->Introduce(TEXT("mop"), 9, FRDLook());
 		Check(HostPlayer->GetStaffNumber() == 9 && Friend->GetStaffNumber() != 9, TEXT("two people cannot arrive in the same uniform"));
-		Place(HostPlayer, FVector(500, 100, 90), FVector(1200, 0, 100));
-		Place(Friend, FVector(850, 250, 90), FVector(500, 100, 90));
-		LookAt(HostPlayer, FVector(1200, 60, 130));
+		Place(HostPlayer, FVector(1580, 40, 90), FVector(2200, 0, 100));
+		Place(Friend, FVector(1850, 200, 90), FVector(1580, 40, 90));
+		LookAt(HostPlayer, FVector(2200, 60, 130));
 	});
 	Step(0.6f, [this] { Shot(TEXT("L1_door")); Tell(TEXT("Ready")); });
 	Step(1.0f, [this] { Tell(TEXT("SeeLobby")); });
@@ -902,11 +950,11 @@ void ARDSelfTest::BuildLobbySteps()
 	Step(0.5f, [this] { HostPlayer->PressUse(); });
 	Step(0.5f, [this] { Check(HostPlayer->GetStaffNumber() == 7, TEXT("a uniform somebody else wears is refused")); });
 	// Mirror and wardrobe.
-	Step(0.1f, [this] { Place(HostPlayer, FVector(230, 950, 90), FVector(20, 950, 90)); LookAt(HostPlayer, FVector(24, 950, 130)); HostPlayer->PickUniform(2); });
+	Step(0.1f, [this] { Place(HostPlayer, FVector(230, 1250, 90), FVector(20, 1250, 90)); LookAt(HostPlayer, FVector(24, 1250, 130)); HostPlayer->PickUniform(2); });
 	Step(0.8f, [this] { Shot(TEXT("L4_mirror")); });
 	Step(0.4f, [this, Find]
 	{
-		Place(HostPlayer, FVector(140, 830, 90), FVector(20, 830, 90));
+		Place(HostPlayer, FVector(140, 1110, 90), FVector(20, 1110, 90));
 		LookAt(HostPlayer, Find(ERDFixtureKind::Wardrobe, 2)->GetActorLocation());
 		OldHat = HostPlayer->GetLook().Hat;
 	});
@@ -921,21 +969,21 @@ void ARDSelfTest::BuildLobbySteps()
 		{
 			Outfit.Hair = 3 + i; Outfit.HairColour = 2 + i; Outfit.Hat = i ? 5 : 3; Outfit.Bottoms = 1 + i; Outfit.Skin = 1 + 2 * i;
 			Each->Introduce(FString(), 255, Outfit);
-			Place(Each, FVector(280 + 130 * i, 1010, 90), FVector(280 + 130 * i, 700, 90));
+			Place(Each, FVector(480 + 130 * i, 1170, 90), FVector(480 + 130 * i, 900, 90));
 			++i;
 		}
-		Place(HostPlayer, FVector(345, 760, 90), FVector(345, 1010, 90));
-		LookAt(HostPlayer, FVector(345, 1010, 90));
+		Place(HostPlayer, FVector(545, 950, 90), FVector(545, 1170, 90));
+		LookAt(HostPlayer, FVector(545, 1170, 90));
 	});
 	Step(0.6f, [this] { Shot(TEXT("L5_fashion")); });
 	// Lobby toys.
 	Step(0.4f, [this, Hotel]
 	{
-		Place(Friend, FVector(850, 250, 90), FVector(500, 100, 90));
-		Place(Dummy, FVector(500, 500, 90), FVector(500, 200, 90));
-		Place(HostPlayer, FVector(400, 440, 90), FVector(0, 440, 90));
-		LookAt(HostPlayer, FVector(12, 440, 235));
-		Prop = NewProp(FVector(68, 440, 330));
+		Place(Friend, FVector(1650, 1150, 90), FVector(1300, 1500, 90));
+		Place(Dummy, FVector(1300, 1250, 90), FVector(1300, 1000, 90));
+		Place(HostPlayer, FVector(1300, 1500, 90), FVector(922, 1500, 90));
+		LookAt(HostPlayer, FVector(922, 1500, 235));
+		Prop = NewProp(FVector(978, 1500, 330));
 		Prop->Grab->LastHolder = HostPlayer;
 	});
 	Step(0.25f, [this] { Shot(TEXT("L7_hoop")); });
@@ -943,7 +991,7 @@ void ARDSelfTest::BuildLobbySteps()
 	{
 		Check(HostPlayer->GetHoops() == 1, FString::Printf(TEXT("luggage through the hoop scores (%d)"), HostPlayer->GetHoops()));
 		Prop->Destroy();
-		Place(HostPlayer, FVector(500, 370, 90), FVector(500, 500, 90));
+		Place(HostPlayer, FVector(1300, 1120, 90), FVector(1300, 1250, 90));
 		LookAt(HostPlayer, Dummy->GetActorLocation() + FVector(0, 0, 20));
 		Mark = Dummy->GetActorLocation();
 	});
@@ -957,14 +1005,14 @@ void ARDSelfTest::BuildLobbySteps()
 	Step(5.0f, [this, Hotel, Find]
 	{
 		Check(Hotel()->IsLobby() && Hotel()->Countdown() < 0.0f, TEXT("turning the sign back cancels it"));
-		Place(Friend, FVector(400, 1000, 90), FVector(400, 700, 90));
+		Place(Friend, FVector(400, 1050, 90), FVector(400, 950, 90));
 		HostPlayer->PressUse();
 	});
 	Step(6.5f, [this, Hotel, Find]
 	{
 		int32 Open = 0;
 		for (TActorIterator<ARDFixture> It(GetWorld()); It; ++It) { Open += It->Kind == ERDFixtureKind::HotelGate && !It->IsShut(); }
-		Check(Hotel()->GetPhase() == ERDPhase::Prep && Open == 5 && Find(ERDFixtureKind::LockerGate)->IsShut(), TEXT("the sign opens the hotel and shuts the locker room"));
+		Check(Hotel()->GetPhase() == ERDPhase::Prep && Open == 7 && Find(ERDFixtureKind::LockerGate)->IsShut(), TEXT("the sign opens the hotel and shuts the locker room"));
 		Check(!Hotel()->IsOffLimits(Friend->GetActorLocation()), TEXT("nobody is left behind in the locker room"));
 		Check(!Friend->IsReady() && HostPlayer->GetHoops() == 0, TEXT("everything from the lobby is reset"));
 		const int32 Before = HostPlayer->GetStaffNumber();
@@ -1034,7 +1082,7 @@ void ARDSelfTest::BuildHotelSteps()
 	});
 	Step(1.2f, [this] { LookAt(HostPlayer, Prop->GetActorLocation()); });
 	Step(0.3f, [this] { HostPlayer->PressGrab(); });
-	Step(0.8f, [this, Room] { Check(HostPlayer->GetCarried() != nullptr, TEXT("picks up a paint bucket")); LookAt(HostPlayer, Room(1)->GetActorLocation() + FVector(0, 270, 150)); HostPlayer->StartThrow(); });
+	Step(0.8f, [this, Room] { Check(HostPlayer->GetCarried() != nullptr, TEXT("picks up a paint bucket")); LookAt(HostPlayer, Room(1)->GetActorLocation() + FVector(-30, 350, 215)); HostPlayer->StartThrow(); });
 	Step(1.0f, [this] { HostPlayer->FinishThrow(); });
 	Step(1.2f, [this, Room]
 	{
@@ -1048,8 +1096,8 @@ void ARDSelfTest::BuildHotelSteps()
 		for (int32 i = 0; i < 3; ++i)
 		{
 			const FVector Way = i == 0 ? FVector(-1, 0, 0) : i == 1 ? FVector(1, 0, 0) : FVector(0, 1, 0);
-			GiveProp(ERDPropKind::PaintRed, Middle + FVector(0, 0, 150 + 45 * i) + Way * 60);
-			Prop->Grab->Release(Way * 900);
+			GiveProp(ERDPropKind::PaintRed, Middle + FVector(0, 0, 195 + 5 * i) + Way * 60);
+			Prop->Grab->Release(Way * 1400);
 		}
 	});
 	Step(1.5f, [this, Room, Compare]
@@ -1097,11 +1145,11 @@ void ARDSelfTest::BuildHotelSteps()
 	}
 
 	// Open the hotel and check in the first guest.
-	Step(0.4f, [this, Fixture] { const FVector Bell = Fixture(ERDFixtureKind::Bell)->GetActorLocation(); Place(HostPlayer, FVector(520, -200, 90), Bell); });
+	Step(0.4f, [this, Fixture] { const FVector Bell = Fixture(ERDFixtureKind::Bell)->GetActorLocation(); Place(HostPlayer, FVector(660, 330, 90), Bell); });
 	Step(0.4f, [this, Fixture] { LookAt(HostPlayer, Fixture(ERDFixtureKind::Bell)->GetActorLocation()); });
 	Step(0.4f, [this, Hotel] { Coins = Hotel()->GetMoney(); HostPlayer->PressUse(); });
-	Until(8.0f, [Guest] { return Guest(1)->GetState() == ERDGuestState::AtDesk; }, [this, Hotel, Guest] { Check(Hotel()->GetPhase() == ERDPhase::Night && Guest(1)->GetState() == ERDGuestState::AtDesk, TEXT("the bell opens the hotel and the Bride arrives")); });
-	Step(2.4f, [this, Guest]
+	Until(20.0f, [Guest] { return Guest(1)->GetState() == ERDGuestState::AtDesk; }, [this, Hotel, Guest] { Check(Hotel()->GetPhase() == ERDPhase::Night && Guest(1)->GetState() == ERDGuestState::AtDesk, TEXT("the bell opens the hotel and the Bride arrives")); });
+	Step(6.5f, [this, Guest]
 	{
 		const FVector At = Guest(1)->GetActorLocation();
 		Place(HostPlayer, FVector(At.X - 170, At.Y, 90), At);
@@ -1110,7 +1158,7 @@ void ARDSelfTest::BuildHotelSteps()
 	Step(0.5f, [this, Guest] { LookAt(HostPlayer, Guest(1)->GetActorLocation() + FVector(0, 0, 110)); });
 	Step(0.5f, [this] { Shot(TEXT("h4_guest")); HostPlayer->PressUse(); });
 	Step(0.3f, [this, Guest] { Check(Guest(1)->GetState() == ERDGuestState::Settling, TEXT("the Bride is checked in")); });
-	Until(16.0f, [Guest] { return Guest(1)->GetState() == ERDGuestState::Content; }, [this, Hotel, Guest] { Check(Guest(1)->GetState() == ERDGuestState::Content && Hotel()->GetMoney() > Coins, FString::Printf(TEXT("the Bride likes her red room (money %d)"), Hotel()->GetMoney())); });
+	Until(35.0f, [Guest] { return Guest(1)->GetState() == ERDGuestState::Content; }, [this, Hotel, Guest] { Check(Guest(1)->GetState() == ERDGuestState::Content && Hotel()->GetMoney() > Coins, FString::Printf(TEXT("the Bride likes her red room (money %d)"), Hotel()->GetMoney())); });
 
 	if (Part != 1)
 	{
@@ -1173,7 +1221,7 @@ void ARDSelfTest::BuildHotelSteps()
 		Step(0.25f, [this] { HostPlayer->PressUse(); });
 	}
 	Step(0.4f, [this, Hotel] { Check(!Machine->IsBroken() && !Hotel()->IsWet(HostPlayer->GetActorLocation()), TEXT("hitting a pipe six times fixes it")); });
-	Step(0.2f, [this, BreakIt, Room, Hotel] { BreakIt(ERDFixtureKind::Boiler); if (Room(1)->IsCold()) { Room(1)->ToggleCold(); } Machine->Break(nullptr); Check(Room(1)->IsCold(), TEXT("a dead boiler freezes the rooms")); Place(HostPlayer, Machine->GetActorLocation() + FVector(-190, -190, 90), Machine->GetActorLocation()); });
+	Step(0.2f, [this, BreakIt, Room, Hotel] { BreakIt(ERDFixtureKind::Boiler); if (Room(1)->IsCold()) { Room(1)->ToggleCold(); } Machine->Break(nullptr); Check(Room(1)->IsCold(), TEXT("a dead boiler freezes the rooms")); Place(HostPlayer, Machine->GetActorLocation() + FVector(190, 190, 90), Machine->GetActorLocation()); });
 	Step(0.6f, [this] { LookAt(HostPlayer, Machine->GetActorLocation() + FVector(0, 0, 110)); });
 	Step(0.6f, [this, Room] { Shot(TEXT("h4l_boiler")); Machine->Repair(); Check(!Room(1)->IsCold(), TEXT("a mended boiler warms them up again")); });
 	// Sabotage with a delay.
@@ -1186,7 +1234,7 @@ void ARDSelfTest::BuildHotelSteps()
 	}
 	if (Part != 2)
 	{
-	Step(0.2f, [this, Guest] { const FVector At(700, 300, 90); Place(Friend, At, At + FVector(-200, 0, 0)); Place(HostPlayer, At - FVector(190, 0, 0), At); });
+	Step(0.2f, [this, Guest] { const FVector At(1000, 0, 90); Place(Friend, At, At + FVector(-200, 0, 0)); Place(HostPlayer, At - FVector(190, 0, 0), At); });
 	Step(0.4f, [this] { LookAt(HostPlayer, Friend->GetActorLocation() + FVector(0, 0, 40)); Tell(TEXT("Smoke")); });
 	Step(1.8f, [this] { Shot(TEXT("h4c_smoke")); Check(Friend->IsSmoking(), TEXT("the friend's smoke break is seen by the host")); });
 
@@ -1197,7 +1245,7 @@ void ARDSelfTest::BuildHotelSteps()
 	// Cursed luggage: wriggles free, then gets delivered.
 	Step(0.2f, [this, Guest, GiveProp]
 	{
-		const FVector Lobby(700, 350, 0);
+		const FVector Lobby(420, -330, 0);
 		Place(HostPlayer, Lobby + FVector(0, 0, 90), Lobby + FVector(120, 0, 30));
 		GiveProp(ERDPropKind::Luggage, Lobby + FVector(120, 0, 40));
 	});
@@ -1209,25 +1257,6 @@ void ARDSelfTest::BuildHotelSteps()
 	Step(2.5f, [this, Guest] { Check(Guest(1)->GetState() == ERDGuestState::Content, TEXT("delivered luggage makes a guest happy")); });
 
 	// Ignore a guest: they get inside somebody. A hot wash cures it.
-	// Cook a dinner, fetch it and serve it.
-	Step(0.3f, [this, Guest, Fixture] { Guest(1)->ForceWant(ERDWant::Dinner, 60.0f); const FVector Pot = Fixture(ERDFixtureKind::Cooker)->GetActorLocation(); Place(HostPlayer, Pot + FVector(-170, 0, 90), Pot + FVector(0, 0, 70)); });
-	Step(0.8f, [this, Fixture] { LookAt(HostPlayer, Fixture(ERDFixtureKind::Cooker)->GetActorLocation() + FVector(0, 0, 70)); });
-	Step(0.4f, [this] { HostPlayer->PressUse(); });
-	Step(0.8f, [this, Fixture] { Check(Fixture(ERDFixtureKind::Cooker)->IsCooking(), TEXT("the cooker starts cooking")); Shot(TEXT("h4d_cooker")); });
-	auto Dinner = [this]() { for (TActorIterator<ARDProp> It(GetWorld()); It; ++It) { if (It->Kind == ERDPropKind::Dinner) { return *It; } } return static_cast<ARDProp*>(nullptr); };
-	Until(10.0f, [Dinner] { return Dinner() != nullptr; }, [this, Dinner] { Check(Dinner() != nullptr, TEXT("dinner flies out when it is ready")); });
-	Step(1.2f, [this, Dinner] { if (Dinner()) { LookAt(HostPlayer, Dinner()->GetActorLocation()); } });
-	Step(0.4f, [this] { Shot(TEXT("h4e_dinner")); });
-	Step(1.0f, [this, Guest, Dinner]
-	{
-		if (ARDProp* Plate = Dinner())
-		{
-			Plate->Grab->Take(HostPlayer);
-			Plate->Grab->Release(FVector::ZeroVector);
-			Plate->SetActorLocation(Guest(1)->GetRoom()->GetActorLocation() + FVector(100, -100, 60));
-		}
-	});
-	Step(2.0f, [this, Guest, Dinner] { Check(Guest(1)->GetState() == ERDGuestState::Content && !Dinner(), TEXT("a served dinner makes a guest happy and is eaten")); });
 	Step(0.2f, [this, Hotel]
 	{
 		int32 Gatecrashers = 0;
@@ -1248,7 +1277,7 @@ void ARDSelfTest::BuildHotelSteps()
 		Hotel()->Deed(Who->GetSecretJob(), Who);
 		Check(Hotel()->GetMoney() < Coins, TEXT("doing the secret job costs the hotel money"));
 		Coins = Hotel()->GetMoney();
-		Place(Who, FVector(-460, -460, -260), FVector(-560, -560, -260));
+		Place(Who, FVector(-900, -930, -260), FVector(-1050, -1080, -260));
 	});
 	Step(0.4f, [this, Fixture]
 	{
@@ -1259,10 +1288,10 @@ void ARDSelfTest::BuildHotelSteps()
 	Until(5.0f, [this] { return !HostPlayer->IsPossessed() && !Friend->IsPossessed(); }, [this, Hotel] { Check(!HostPlayer->IsPossessed() && !Friend->IsPossessed() && Hotel()->GetMoney() > Coins, TEXT("a hot wash cures possession and earns a reward")); });
 
 	// Throw Gary into the washing machine from a distance.
-	Step(3.5f, [this] { Place(HostPlayer, FVector(-300, -300, -260), FVector(-560, -560, -260)); Place(Dummy, FVector(-390, -390, -260), FVector(-300, -300, -260)); Place(Friend, FVector(-220, -440, -260), FVector(-560, -560, -260)); });
+	Step(3.5f, [this] { Place(HostPlayer, FVector(-790, -820, -260), FVector(-1050, -1080, -260)); Place(Dummy, FVector(-880, -910, -260), FVector(-790, -820, -260)); Place(Friend, FVector(-650, -900, -260), FVector(-1050, -1080, -260)); });
 	Step(1.0f, [this] { LookAt(HostPlayer, Dummy->GetActorLocation()); });
 	Step(0.3f, [this] { HostPlayer->PressGrab(); });
-	Step(1.0f, [this] { LookAt(HostPlayer, FVector(-560, -560, -220)); HostPlayer->StartThrow(); });
+	Step(1.0f, [this] { LookAt(HostPlayer, FVector(-1050, -1080, -220)); HostPlayer->StartThrow(); });
 	Step(0.4f, [this] { Shot(TEXT("h6_laundry")); HostPlayer->FinishThrow(); });
 	Step(1.2f, [this] { Check(Dummy->Grab->IsPinned(), TEXT("Gary can be thrown into the washing machine")); });
 
@@ -1354,11 +1383,11 @@ void ARDSelfTest::BuildHotelSteps()
 		Hotel()->StartPhase(ERDPhase::Night);
 		Hotel()->GetGuests()[0]->BecomeKind(ERDGuestKind::Diva);
 		Hotel()->GetGuests()[1]->BecomeKind(ERDGuestKind::Chef);
-		Hotel()->GetGuests()[0]->ReturnFrom(FVector(520, 40, 5), true);
-		Hotel()->GetGuests()[1]->ReturnFrom(FVector(520, 200, 5), true);
-		Place(HostPlayer, FVector(1000, 120, 90), FVector(520, 120, 150));
+		Hotel()->GetGuests()[0]->ReturnFrom(FVector(700, -100, 5), true);
+		Hotel()->GetGuests()[1]->ReturnFrom(FVector(700, 60, 5), true);
+		Place(HostPlayer, FVector(1180, -20, 90), FVector(700, -20, 150));
 	});
-	Step(0.4f, [this, Hotel] { LookAt(HostPlayer, FVector(450, 120, 150)); });
+	Step(0.4f, [this, Hotel] { LookAt(HostPlayer, FVector(650, -20, 150)); });
 	Step(0.3f, [this] { Shot(TEXT("hd_guests")); });
 	Step(0.7f, [this] {});
 	// Every ghost has its own way of being furious.

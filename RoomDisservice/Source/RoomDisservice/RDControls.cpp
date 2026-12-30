@@ -12,11 +12,11 @@
 FString URDControls::Name(ERDButton Button)
 {
 	// Move, Jump, Grab, Throw, Use, Scream, Smoke, Menu, Ready
-	static const TCHAR* const Names[3][11] =
+	static const TCHAR* const Names[3][12] =
 	{
-		{ TEXT("WASD"), TEXT("Space"), TEXT("Left click"), TEXT("Right click"), TEXT("E"), TEXT("Q"), TEXT("F"), TEXT("Esc"), TEXT("R"), TEXT("V"), TEXT("G") },
-		{ TEXT("Left stick"), TEXT("A"), TEXT("LT"), TEXT("RT"), TEXT("X"), TEXT("Y"), TEXT("D-pad down"), TEXT("Menu"), TEXT("D-pad up"), TEXT("D-pad left"), TEXT("D-pad right") },
-		{ TEXT("Left stick"), TEXT("Cross"), TEXT("L2"), TEXT("R2"), TEXT("Square"), TEXT("Triangle"), TEXT("D-pad down"), TEXT("Options"), TEXT("D-pad up"), TEXT("D-pad left"), TEXT("D-pad right") },
+		{ TEXT("WASD"), TEXT("Space"), TEXT("Left click"), TEXT("Right click"), TEXT("E"), TEXT("Q"), TEXT("F"), TEXT("Esc"), TEXT("R"), TEXT("V"), TEXT("G"), TEXT("T") },
+		{ TEXT("Left stick"), TEXT("A"), TEXT("LT"), TEXT("RT"), TEXT("X"), TEXT("Y"), TEXT("D-pad down"), TEXT("Menu"), TEXT("D-pad up"), TEXT("D-pad left"), TEXT("D-pad right"), TEXT("RB") },
+		{ TEXT("Left stick"), TEXT("Cross"), TEXT("L2"), TEXT("R2"), TEXT("Square"), TEXT("Triangle"), TEXT("D-pad down"), TEXT("Options"), TEXT("D-pad up"), TEXT("D-pad left"), TEXT("D-pad right"), TEXT("R1") },
 	};
 	return Names[static_cast<int32>(Get())][static_cast<int32>(Button)];
 }

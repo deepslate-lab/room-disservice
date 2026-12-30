@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "RDArt.h"
 #include "RDRoom.h"
 #include "RDGhost.generated.h"
 
@@ -14,7 +15,7 @@ UENUM(BlueprintType)
 enum class ERDGuestState : uint8 { Away, AtDesk, Settling, Waiting, Content, Possessing, Tantrum };
 
 UENUM(BlueprintType)
-enum class ERDWant : uint8 { None, RedWalls, BlueWalls, GreenWalls, Dark, Bright, Cold, Warm, Scream, Head, Vase, Luggage, Dinner, Dance, Story, Hide, Armchair, Colleague, Choir, Cat, Wine, Towel, Dumbbell };
+enum class ERDWant : uint8 { None, RedWalls, BlueWalls, GreenWalls, Dark, Bright, Cold, Warm, Scream, Head, Vase, Luggage, Dinner, Dance, Story, Hide, Armchair, Colleague, Choir, Cat, Wine, Towel, Dumbbell, Water, Coffee, Cocktail, Bath, Toilet, BedMade, Bats, Plant, Knocking, WakeUp, Present, Photo, Aerial, Coffin, Seance, PillowFight, Count };
 
 /** A guest. Floats through walls, wants things, and gets into people when ignored. */
 UCLASS()
@@ -35,6 +36,14 @@ public:
 	/** How to do it, for somebody standing in the room. Empty if it is obvious. */
 	static FString WantHint(ERDWant What);
 	static FString WantText(ERDWant What);
+	/** The wish with the recipe, for the order list. */
+	FString OrderText() const;
+	const FRDDish& GetOrder() const { return Order; }
+	void SetOrder(const FRDDish& New) { Order = New; ForceNetUpdate(); }
+	/** Host only: a pillow landed near here. */
+	void FeelPillow(ARDPlayer* By, const FVector& At, bool bHitSomebody);
+	/** Wishes that are done at the thing itself: the bath, the toilet and so on. */
+	static bool IsChore(ERDWant What);
 	ERDGuestState GetState() const { return State; }
 	ERDWant GetWant() const { return Want; }
 	ERDWant FirstWish() const;
@@ -84,7 +93,14 @@ private:
 	/** Sets everything up for a new wish. */
 	void Begin(ERDWant What);
 	FVector HomeSpot() const;
-	void Pleased(ARDPlayer* By);
+	/** Worth is how well it was done. 0 is an insult, and somebody gets slapped for it. */
+	void Pleased(ARDPlayer* By, float Worth = 1.0f, const FString& Verdict = FString());
+	UPROPERTY(Replicated) FRDDish Order;
+	/** What it wants straight after this. */
+	ERDWant Follow = ERDWant::None;
+	float Served = 1.0f;
+	FString Taste;
+	void ClearBats();
 	void RunOutOfPatience();
 	bool IsSatisfied(ARDPlayer*& By);
 	/** What this ghost in particular does when furious, on top of the usual. */

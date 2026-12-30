@@ -5,7 +5,7 @@ function Start-Bot($tag, $url) {
     $log = "$p\Saved\Logs\rejoin_$tag.log"; Remove-Item $log -ErrorAction SilentlyContinue
     Start-Process "$p\Packaged\Windows\RoomDisservice\Binaries\Win64\RoomDisservice.exe" -PassThru -WindowStyle Hidden -ArgumentList "$url -game -RoomBot -RoomNoSave -nullrhi -nosound -unattended -nosplash -noloadingscreen -Port=7796 -ABSLOG=`"$log`" -ExecCmds=`"t.MaxFPS 30`""
 }
-$hotel = Start-Bot 'host' '/Game/Maps/Hotel?listen'; Start-Sleep 12
+$hotel = Start-Bot 'host' '/Game/Maps/Hotel5?listen'; Start-Sleep 12
 $first = Start-Bot 'first' '127.0.0.1:7796'; Start-Sleep 25; $first.Kill()
 Start-Sleep $Away
 $again = Start-Bot 'again' '127.0.0.1:7796'; Start-Sleep 30

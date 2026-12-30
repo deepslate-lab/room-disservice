@@ -28,6 +28,9 @@ private:
 	void BuildLobbySteps();
 	/** Everything new in version 4. -RoomPart=3 */
 	void BuildVersion4Steps();
+	/** Everything new in version 5, in RDSelfTest5.cpp. -RoomPart=4 */
+	void BuildVersion5Steps();
+	void SeeVersion5(FName What);
 	int32 OldHat = 0;
 	void Step(float Wait, TFunction<void()> Run) { Steps.Add({ Wait, MoveTemp(Run), nullptr }); }
 	/** Runs as soon as Early is true, or when time is up. */

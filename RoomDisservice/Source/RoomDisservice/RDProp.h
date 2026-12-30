@@ -2,10 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "RDArt.h"
 #include "RDProp.generated.h"
 
 UENUM(BlueprintType)
-enum class ERDPropKind : uint8 { Suitcase, Trunk, Vase, Crate, Pin, PaintRed, PaintBlue, PaintGreen, Head, Bulb, Luggage, Dinner, Cat, Armchair, Wine, Groceries, Duck, Towel, Dumbbell, KeyPiece };
+enum class ERDPropKind : uint8 { Suitcase, Trunk, Vase, Crate, Pin, PaintRed, PaintBlue, PaintGreen, Head, Bulb, Luggage, Dinner, Cat, Armchair, Wine, Groceries, Duck, Towel, Dumbbell, KeyPiece, RawFood, Plate, Salt, Pepper, Cup, Glass, Present, Coffin, Pillow, Bat, Ball, Cart };
 
 /** Something that can be carried and thrown. Hitting a player hard enough knocks them over. */
 UCLASS()
@@ -28,6 +29,18 @@ public:
 	void ScrewIn(class ARDRoom* Room, class ARDPlayer* By);
 	/** Host only: bought at a suspicious price. Looks exactly the same. */
 	bool bCheap = false;
+	/** Host only. */
+	static ARDProp* Make(UWorld* World, ERDPropKind What, const FVector& Where, bool bCheap);
+	/** What is on it or in it. */
+	UPROPERTY(ReplicatedUsing = OnRep_Kind) FRDDish Dish;
+	void SetDish(const FRDDish& New);
+	/** Host only: eaten, worn out or thrown away. Things the hotel owns turn up in their usual place again. */
+	void UseUp();
+	bool CanBeWrapped() const;
+	/** Host only: the room these bats came with. */
+	TWeakObjectPtr<class ARDRoom> Nest;
+	/** Where it was put on the map. */
+	const FTransform& GetHome() const { return Home; }
 	/** Who cooked this. */
 	TWeakObjectPtr<class ARDPlayer> Cook;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -42,6 +55,11 @@ private:
 	void Dress();
 	void SendHomeSoon();
 	void VanishSoon();
+	void Flutter();
+	void DressMore();
+	bool IsConsumable() const;
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Skin;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Topping;
 	bool bUsedUp = false;
 	/** Cursed luggage hops away from people and wriggles out of their hands. Host only. */
 	void Misbehave();

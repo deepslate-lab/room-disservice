@@ -6,6 +6,7 @@
 #include "RDGrabbable.h"
 #include "RDHotel.h"
 #include "RDMic.h"
+#include "RDPad.h"
 #include "RDPlayer.h"
 #include "RDProp.h"
 #include "RDRoom.h"
@@ -15,6 +16,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/TriggerBox.h"
 #include "Engine/GameInstance.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -55,7 +57,7 @@ void ARDGameMode::BeginPlay()
 			Hotel->StartPhase(ERDPhase::Night);
 			for (int32 i = 0; i < 7; ++i)
 			{
-				if (ARDPlayer* Extra = GetWorld()->SpawnActor<ARDPlayer>(FVector(180 + 110 * (i % 4), 0 + 140 * (i / 4), 95), FRotator(0, 50 * i, 0)))
+				if (ARDPlayer* Extra = GetWorld()->SpawnActor<ARDPlayer>(FVector(700 + 130 * (i % 4), -250 + 160 * (i / 4), 95), FRotator(0, 50 * i, 0)))
 				{
 					Extra->SetStaffNumber(static_cast<uint8>(i + 1));
 				}
@@ -63,7 +65,7 @@ void ARDGameMode::BeginPlay()
 			UE_LOG(LogRoom, Display, TEXT("Busy test with %d guests"), Hotel->GetGuests().Num());
 			for (int32 i = 0; i < Hotel->GetGuests().Num(); ++i)
 			{
-				Hotel->GetGuests()[i]->ReturnFrom(FVector(250 + 160 * (i % 5), 330 + 150 * (i / 5), 5), true);
+				Hotel->GetGuests()[i]->ReturnFrom(FVector(800 + 180 * (i % 5), 250 + 170 * (i / 5), 5), true);
 			}
 			Hotel->SetPower(Busy != 2, nullptr);
 			FTimerHandle Later;
@@ -143,8 +145,39 @@ void ARDHUD::DrawHUD()
 	const FLinearColor Yellow(1.0f, 0.75f, 0.1f);
 
 	DrawFloating(Me);
-	DrawHotel(Me);
-	if (Me->Grab->IsPinned())
+	if (ARDHotel::IsWalk())
+	{
+		// The map builder leaves a labelled box in every room.
+		const FVector Feet = Me->GetActorLocation();
+		FString Place = TEXT("In between");
+		for (TActorIterator<ATriggerBox> It(GetWorld()); It; ++It)
+		{
+			const FVector Away = (Feet - It->GetActorLocation()).GetAbs();
+			const FVector Half = It->GetActorScale3D() * 100.0;
+			if (It->Tags.Num() > 1 && Away.X < Half.X && Away.Y < Half.Y && Away.Z < Half.Z)
+			{
+				Place = It->Tags[1].ToString();
+				// The gallery hangs inside the lobby, so take the first room that is not the lobby.
+				if (!Place.StartsWith(TEXT("Lobby")))
+				{
+					break;
+				}
+			}
+		}
+		Line(Place, H * 0.04f, Yellow, 1.4f);
+		Line(TEXT("Just looking round. Nothing is saved and nobody is coming. Esc for the menu."), H * 0.95f, Cream, 0.8f);
+	}
+	else
+	{
+		DrawHotel(Me);
+	}
+	if (Me->IsHiding())
+	{
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), 0.0f, 0.0f, W, H * 0.36f);
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), 0.0f, H * 0.54f, W, H * 0.46f);
+		Line(FString::Printf(TEXT("You are hidden. Do not breathe.    %s: get out"), *URDControls::Name(ERDButton::Use)), H * 0.72f, Yellow, 1.2f);
+	}
+	else if (Me->Grab->IsPinned())
 	{
 		Line(TEXT("Hot wash, 1400 spin. Please hold."), H * 0.72f, Yellow, 1.3f);
 	}
@@ -154,6 +187,17 @@ void ARDHUD::DrawHUD()
 	}
 	else if (Me->GetCarried())
 	{
+		// Things in our hands can be used on things in front of us.
+		const ARDProp* Held = Cast<ARDProp>(Me->GetCarried()->GetOwner());
+		const ARDFixture* Near = Cast<ARDFixture>(Me->FindUsable());
+		if (Held && Near)
+		{
+			Line(FString::Printf(TEXT("%s: %s"), *URDControls::Name(ERDButton::Use), *Near->Hint(Me)), H * 0.56f, Cream);
+		}
+		if (Held && !Held->Dish.IsEmpty())
+		{
+			Line(Held->Dish.Look(), H * 0.80f, FLinearColor(0.75f, 0.92f, 1.0f), 0.9f);
+		}
 		FVector Spot;
 		const bool bFits = Me->FindPlace(Me->GetControlRotation().Vector(), Spot);
 		Line(FString::Printf(TEXT("%s: %s      Hold %s: throw"), *URDControls::Name(ERDButton::Grab), bFits ? TEXT("place it here") : TEXT("put down"), *URDControls::Name(ERDButton::Throw)), H * 0.84f, bFits ? Yellow : Cream);
@@ -197,6 +241,21 @@ void ARDHUD::DrawHUD()
 		if (It->Voice && It->Voice->IsOnRadio())
 		{
 			DrawText(FString::Printf(TEXT("[radio] %s"), *It->StaffName()), Yellow, 14.0f, H * (0.86f + 0.03f * OnAir++), GEngine->GetMediumFont(), FMath::Max(0.8f, H / 720.0f) * 0.9f);
+		}
+	}
+	if (const ARDHotel* Hotel = ARDHotel::Get(this))
+	{
+		if (!Hotel->GameText().IsEmpty())
+		{
+			Line(Hotel->GameText(), H * 0.13f, Yellow, 1.2f);
+		}
+		if (!Hotel->IsLobby() && Hotel->IsOpen() && !Hotel->HasPower())
+		{
+			const float Long = W * 0.10f;
+			const float Full = Me->GetBattery();
+			DrawText(FString::Printf(TEXT("Torch (%s)"), *URDControls::Name(ERDButton::Torch)), Cream, W * 0.88f, H * 0.905f, GEngine->GetMediumFont(), FMath::Max(0.8f, H / 720.0f) * 0.8f);
+			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), W * 0.88f - 2.0f, H * 0.935f - 2.0f, Long + 4.0f, 14.0f);
+			DrawRect(Full < 0.22f ? FLinearColor(1.0f, 0.15f, 0.05f) : FLinearColor(1.0f, 0.9f, 0.5f), W * 0.88f, H * 0.935f, Long * Full, 10.0f);
 		}
 	}
 	DrawPanel();
@@ -295,7 +354,7 @@ void ARDHUD::DrawHotel(const ARDPlayer* Me)
 				case ERDGuestState::Waiting:
 				{
 					const float Patience = Guest->PatienceLeft();
-					Text = FString::Printf(TEXT("%s  %s %s  %d"), *Place, *Guest->GuestName(), *ARDGhost::WantText(Guest->GetWant()), FMath::CeilToInt(Patience));
+					Text = FString::Printf(TEXT("%s  %s %s  %d"), *Place, *Guest->GuestName(), *Guest->OrderText(), FMath::CeilToInt(Patience));
 					Colour = Patience < 15.0f ? Red : Yellow;
 					break;
 				}
@@ -538,5 +597,9 @@ void ARDHUD::DrawMenu()
 		}
 	}
 	Boss->SetHover(Hover, Side);
-	Line(Mine.Pad == ERDPad::Keyboard ? TEXT("Arrows or mouse to choose. Click < to lower and > to raise.") : TEXT("D-pad to choose and change."), H * 0.845f, FLinearColor(0.7f, 0.7f, 0.7f), 0.8f);
+	Line(Mine.Pad == ERDPad::Keyboard ? TEXT("Arrows or mouse to choose. Click < to lower and > to raise.") : TEXT("D-pad to choose and change."), H * 0.835f, FLinearColor(0.7f, 0.7f, 0.7f), 0.8f);
+	if (const URDPad* Hands = URDPad::Get(GetWorld()))
+	{
+		Line(Hands->Seen(), H * 0.858f, FLinearColor(0.7f, 0.7f, 0.7f), 0.8f);
+	}
 }

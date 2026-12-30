@@ -56,6 +56,8 @@ public:
 	float Radius = 30.0f;
 	float HalfHeight = 30.0f;
 	float HoldDistance = 120.0f;
+	/** Pushed along the floor instead of carried. */
+	bool bRolls = false;
 	/** From the middle to the bottom, standing upright. */
 	float Under = 30.0f;
 

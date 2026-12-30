@@ -68,6 +68,23 @@ s = 0.28; tt = t(s); save("Quack", env(band(tone(np.linspace(980, 620, len(tt)),
 s = 2.6; save("Gong", sum(a * tone(f, s) * fade(s, k) for f, a, k in ((98, 1, 1.2), (147, .6, 1.6), (233, .5, 2.2), (311, .35, 3), (466, .2, 4))), 0.8)
 s = 1.4; tt = t(s); save("Hum", env(tone(523, s) * (0.6 + 0.4 * np.sin(2 * np.pi * 5 * tt)) + 0.5 * tone(784, s) + 0.3 * tone(1046, s), 0.35, 0.6), 0.4)
 s = 0.22; save("Hammer", tone(np.linspace(300, 140, len(t(s))), s) * fade(s, 28) + 0.7 * band(noise(s), 900, 5000) * fade(s, 60), 0.8)
+# ---- Version 5: the kitchen, the chores and the dark
+s = 1.6; tt = t(s); save("Sizzle", env(band(noise(s), 3000, 11000) * (0.5 + 0.5 * np.abs(band(noise(s), 5, 40)) * 6).clip(0, 1.4), 0.1, 0.5), 0.35)
+s = 0.22; tt = t(s); save("Shake", band(noise(s), 4000, 12000) * (np.exp(-((tt - .04) / .02) ** 2) + np.exp(-((tt - .14) / .02) ** 2)), 0.5)
+s = 1.0; tt = t(s); save("Pour", env(band(noise(s), 500, 3500) * 0.5 + 0.5 * tone(np.linspace(300, 700, len(tt)) + 90 * np.sin(2 * np.pi * 17 * tt), s), 0.08, 0.2), 0.4)
+s = 2.2; tt = t(s); save("Flush", env(band(noise(s), 150, 2600) * (0.6 + 0.4 * np.sin(2 * np.pi * (6 - 2 * tt) * tt)) + 0.5 * tone(np.linspace(180, 55, len(tt)), s) * np.exp(-tt * 1.5), 0.03, 0.8), 0.6)
+s = 0.3; tt = t(s); save("Squeak", env(tone(2600 + 700 * np.sin(2 * np.pi * 9 * tt), s) * (np.sin(2 * np.pi * 13 * tt) > 0), 0.01, 0.1), 0.35)
+s = 1.0; k = np.zeros(int(R * s))
+for at in (0.0, 0.24, 0.55):
+    n = int(at * R); h = tone(np.linspace(170, 90, int(R * .2)), 0.2)[:int(R * .2)] * np.exp(-np.arange(int(R * .2)) / R * 30); k[n:n + len(h)] += h[:len(k) - n]
+save("Knock", k + 0.15 * band(k, 700, 3000), 0.9)
+s = 2.4; tt = t(s); save("Breath", env(band(noise(s), 350, 1500) * (np.exp(-((tt - .6) / .32) ** 2) + 0.8 * np.exp(-((tt - 1.7) / .42) ** 2)) + 0.12 * tone(70, s, "saw") * np.exp(-((tt - 1.7) / .4) ** 2), 0.1, 0.4), 0.6)
+s = 0.35; tt = t(s); save("Step", env(tone(np.linspace(95, 48, len(tt)), s) * np.exp(-tt * 16) + 0.25 * band(noise(s), 200, 1200) * np.exp(-tt * 28), 0.002, 0.08), 0.9)
+s = 0.6; tt = t(s); save("Zap", env(band(noise(s), 1200, 9000) * (np.sin(2 * np.pi * 50 * tt) > 0) * np.exp(-tt * 5) + tone(np.linspace(900, 60, len(tt)), s, "saw") * np.exp(-tt * 7), 0.002, 0.15), 0.8)
+s = 0.3; tt = t(s); save("Slap", band(noise(s), 700, 7000) * np.exp(-tt * 38) + 0.4 * tone(190, s) * np.exp(-tt * 30), 0.95)
+s = 0.4; tt = t(s); save("Shutter", band(noise(s), 1500, 9000) * (np.exp(-((tt - .03) / .012) ** 2) + 0.8 * np.exp(-((tt - .17) / .015) ** 2)), 0.6)
+s = 1.2; save("Ding", tone(1318, s) * fade(s, 4) + 0.5 * tone(2637, s) * fade(s, 7), 0.45)
+s = 0.8; tt = t(s); save("Chew", env(band(noise(s), 200, 2200) * (np.sin(2 * np.pi * 5 * tt) > 0.2), 0.02, 0.1), 0.6)
 s = 12.0; tt = t(s)   # quiet spooky drone that loops cleanly: every part repeats a whole number of times
 d = sum(a * np.sin(2 * np.pi * round(f * s) / s * tt) * (1 + 0.5 * np.sin(2 * np.pi * k / s * tt + p)) for f, a, k, p in ((55, 1, 1, 0), (82.5, .6, 2, 1), (110.6, .35, 3, 2), (165, .16, 2, 4), (233, .07, 4, 1)))
 save("Drone", d, 0.45)

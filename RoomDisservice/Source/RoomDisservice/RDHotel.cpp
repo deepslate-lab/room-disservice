@@ -9,6 +9,7 @@
 #include "RDProp.h"
 #include "RDRoom.h"
 #include "RDStalker.h"
+#include "RDTruck.h"
 #include "Components/LightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/PointLight.h"
@@ -62,6 +63,13 @@ void ARDHotel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 	DOREPLIFETIME(ARDHotel, MeetingNumber);
 	DOREPLIFETIME(ARDHotel, KeyPieces);
 	DOREPLIFETIME(ARDHotel, bSecretOpen);
+	DOREPLIFETIME(ARDHotel, Records);
+	DOREPLIFETIME(ARDHotel, Holders);
+	DOREPLIFETIME(ARDHotel, TruckFrom);
+	DOREPLIFETIME(ARDHotel, FailFrom);
+	DOREPLIFETIME(ARDHotel, RaceFrom);
+	DOREPLIFETIME(ARDHotel, RaceNext);
+	DOREPLIFETIME(ARDHotel, GameNow);
 }
 
 ARDHotel* ARDHotel::Get(const UObject* Near)
@@ -72,7 +80,7 @@ ARDHotel* ARDHotel::Get(const UObject* Near)
 
 USoundBase* ARDHotel::Find(ERDNoise What)
 {
-	static const TCHAR* const Names[] = { TEXT("Scream"), TEXT("Throw"), TEXT("Grab"), TEXT("Thud"), TEXT("Glass"), TEXT("Bell"), TEXT("Splat"), TEXT("Cash"), TEXT("PowerDown"), TEXT("PowerUp"), TEXT("Click"), TEXT("Laugh"), TEXT("Moan"), TEXT("Wash"), TEXT("Angry"), TEXT("Drone"), TEXT("Mumble"), TEXT("Meow"), TEXT("Burst"), TEXT("Creak"), TEXT("Honk"), TEXT("Boom"), TEXT("Quack"), TEXT("Gong"), TEXT("Hum"), TEXT("Hammer") };
+	static const TCHAR* const Names[] = { TEXT("Scream"), TEXT("Throw"), TEXT("Grab"), TEXT("Thud"), TEXT("Glass"), TEXT("Bell"), TEXT("Splat"), TEXT("Cash"), TEXT("PowerDown"), TEXT("PowerUp"), TEXT("Click"), TEXT("Laugh"), TEXT("Moan"), TEXT("Wash"), TEXT("Angry"), TEXT("Drone"), TEXT("Mumble"), TEXT("Meow"), TEXT("Burst"), TEXT("Creak"), TEXT("Honk"), TEXT("Boom"), TEXT("Quack"), TEXT("Gong"), TEXT("Hum"), TEXT("Hammer"), TEXT("Sizzle"), TEXT("Shake"), TEXT("Pour"), TEXT("Flush"), TEXT("Squeak"), TEXT("Knock"), TEXT("Breath"), TEXT("Step"), TEXT("Zap"), TEXT("Slap"), TEXT("Shutter"), TEXT("Ding"), TEXT("Chew") };
 	static_assert(UE_ARRAY_COUNT(Names) == static_cast<int32>(ERDNoise::Count));
 	FString Name = Names[static_cast<int32>(What)];
 	if (What == ERDNoise::Scream)
@@ -164,7 +172,7 @@ void ARDHotel::BeginPlay()
 	{
 		BeginPlayStock();
 		LoadHotel();
-		if (FParse::Param(FCommandLine::Get(), TEXT("RoomTour")) || FParse::Param(FCommandLine::Get(), TEXT("RoomAll")))
+		if (FParse::Param(FCommandLine::Get(), TEXT("RoomTour")) || FParse::Param(FCommandLine::Get(), TEXT("RoomAll")) || IsWalk())
 		{
 			for (int32 i = 0; i < Levels.Num(); ++i)
 			{
@@ -173,6 +181,9 @@ void ARDHotel::BeginPlay()
 			bSecretOpen = true;
 		}
 		Stalker = GetWorld()->SpawnActor<ARDStalker>();
+		Twin = GetWorld()->SpawnActor<ARDStalker>();
+		Twin->BecomeTwin();
+		GetWorld()->SpawnActor<ARDTruck>();
 		FParse::Value(FCommandLine::Get(), TEXT("RoomMoney="), Money);
 		float Speed = 1.0f;
 		if (FParse::Value(FCommandLine::Get(), TEXT("RoomSpeed="), Speed))
@@ -180,20 +191,33 @@ void ARDHotel::BeginPlay()
 			// Long test runs, squeezed into minutes.
 			GetWorld()->GetWorldSettings()->SetTimeDilation(Speed);
 		}
-		const bool bSkip = FParse::Param(FCommandLine::Get(), TEXT("RoomTour")) || FParse::Param(FCommandLine::Get(), TEXT("RoomSkipLobby"));
+		const bool bSkip = FParse::Param(FCommandLine::Get(), TEXT("RoomTour")) || FParse::Param(FCommandLine::Get(), TEXT("RoomSkipLobby")) || IsWalk();
 		StartPhase(bSkip ? ERDPhase::Prep : ERDPhase::Lobby);
 	}
 }
 
+bool ARDHotel::IsWalk()
+{
+	static const bool bWalk = FParse::Param(FCommandLine::Get(), TEXT("RoomWalk"));
+	return bWalk;
+}
+
 bool ARDHotel::IsOffLimits(const FVector& Where) const
 {
-	const bool bLobbyFloor = Where.Z > -60.0 && Where.Z < 330.0;
-	const bool bLocker = bLobbyFloor && Where.Y > 712.0 && Where.X < 705.0;
+	if (IsWalk())
+	{
+		return false;
+	}
+	// The lobby is two floors high. The locker room and the games room open off its long side, and the porch is outside.
+	const bool bGround = Where.Z > -60.0 && Where.Z < 330.0;
+	const bool bLocker = bGround && Where.Y > 905.0 && Where.Y < 1625.0 && Where.X > 0.0 && Where.X < 895.0;
 	if (!IsLobby())
 	{
 		return bLocker;
 	}
-	return !bLobbyFloor || (!bLocker && (Where.X < 5.0 || Where.Y < -705.0 || Where.Y > 712.0));
+	const bool bLobby = Where.Z > -60.0 && Where.X > 5.0 && Where.X < 2225.0 && Where.Y > -905.0 && Where.Y <= 915.0;
+	const bool bGames = bGround && Where.X > 895.0 && Where.X < 2225.0 && Where.Y > 905.0 && Where.Y < 1925.0;
+	return !bLobby && !bLocker && !bGames;
 }
 
 void ARDHotel::ShooStragglers()
@@ -216,7 +240,7 @@ void ARDHotel::FlipSign(ARDPlayer* By)
 		return;
 	}
 	const FString Who = By ? By->StaffName() : FString(TEXT("The wind"));
-	Noise(this, ERDNoise::Bell, FVector(1190, -80, 150));
+	Noise(this, ERDNoise::Bell, FrontDoor());
 	if (OpensAt > 0.0f)
 	{
 		OpensAt = 0.0f;
@@ -286,6 +310,10 @@ TArray<ARDPlayer*> ARDHotel::Staff() const
 
 void ARDHotel::StartPhase(ERDPhase NewPhase)
 {
+	if (IsWalk() && Phase == ERDPhase::Prep)
+	{
+		return;
+	}
 	Phase = NewPhase;
 	UE_LOG(LogRoom, Display, TEXT("Phase %d, night %d, $%d, twist %d, bankrupt %d"), static_cast<int32>(Phase), Night, Money, static_cast<int32>(Twist), bBankrupt);
 	const float Now = GetServerWorldTimeSeconds();
@@ -336,6 +364,7 @@ void ARDHotel::StartPhase(ERDPhase NewPhase)
 		Twist = Night < 2 ? ERDTwist::None : static_cast<ERDTwist>(FMath::RandRange(1, static_cast<int32>(ERDTwist::Count) - 1));
 		PrepareNight();
 		SaveHotel(Night);
+		Dealt.Reset();
 		TakeBookings();
 		ResetHotel();
 		if (Contract == ERDContract::LightsOut)
@@ -347,6 +376,8 @@ void ARDHotel::StartPhase(ERDPhase NewPhase)
 		break;
 	case ERDPhase::Night:
 		PhaseEnds = Now + NightTime;
+		NextScare = GetWorld()->GetTimeSeconds() + 60.0;
+		Scares = 0;
 		MoneyAtDusk = Money;
 		bMidnightDone = false;
 		bSecondCutDone = false;
@@ -388,7 +419,7 @@ namespace
 	/** Test runs must never touch the real hotel. */
 	bool MaySave()
 	{
-		return !FParse::Param(FCommandLine::Get(), TEXT("RoomSelfTest")) && !FParse::Param(FCommandLine::Get(), TEXT("RoomNoSave"));
+		return !FParse::Param(FCommandLine::Get(), TEXT("RoomSelfTest")) && !FParse::Param(FCommandLine::Get(), TEXT("RoomNoSave")) && !ARDHotel::IsWalk();
 	}
 }
 
@@ -420,6 +451,8 @@ void ARDHotel::SaveHotel(int32 NextNight) const
 		if (Each.What == ERDGoods::CheapFood) { Saved->CheapMeals += 3; }
 	}
 	Saved->Rating = Rating;
+	Saved->Records = Records;
+	Saved->Holders = Holders;
 	Saved->KeyPieces = KeyPieces;
 	Saved->bSecretOpen = bSecretOpen;
 	if (!UGameplayStatics::SaveGameToSlot(Saved, SaveSlot, 0))
@@ -445,6 +478,8 @@ void ARDHotel::LoadHotel()
 	Meals = FMath::Clamp(Saved->Meals, 0, 99);
 	CheapMeals = FMath::Clamp(Saved->CheapMeals, 0, 99);
 	Rating = FMath::Clamp(Saved->Rating, 1.0f, 5.0f);
+	Records = Saved->Records;
+	Holders = Saved->Holders;
 	KeyPieces = FMath::Clamp(Saved->KeyPieces, 0, KeysNeeded);
 	bSecretOpen = Saved->bSecretOpen;
 	PutBulbs(FMath::Clamp(Saved->Bulbs, 0, 30), FMath::Clamp(Saved->CheapBulbs, 0, 30));
@@ -487,8 +522,8 @@ void ARDHotel::FillBookings()
 		Each->SetClosed(!OpenAmenities().Contains(Each));
 	}
 	// The first night is always the same, so it can be learned. After that, anything goes.
-	TArray<ERDWant> Wishes = { ERDWant::RedWalls, ERDWant::BlueWalls, ERDWant::GreenWalls, ERDWant::Dark, ERDWant::Cold };
-	const TArray<ERDWant> AllWishes = Wishes;
+	TArray<ERDWant> Wishes = { ERDWant::RedWalls, ERDWant::BlueWalls, ERDWant::GreenWalls, ERDWant::Dark, ERDWant::Cold, ERDWant::BedMade, ERDWant::Toilet, ERDWant::Bath };
+	const TArray<ERDWant> AllWishes = { ERDWant::RedWalls, ERDWant::BlueWalls, ERDWant::GreenWalls, ERDWant::BedMade };
 	TArray<ERDGuestKind> Kinds;
 	for (int32 i = 0; i < static_cast<int32>(ERDGuestKind::Groom); ++i)
 	{
@@ -528,7 +563,16 @@ void ARDHotel::FillBookings()
 		const bool bWedding = BigNight == ERDBigNight::Wedding;
 		Guest->BecomeKind(bWedding && Guests.Num() == 0 ? ERDGuestKind::Bride : bWedding && Guests.Num() == 1 ? ERDGuestKind::Groom : Night == 1 && static_cast<int32>(Guest->UsualKind()) < 5 ? Guest->UsualKind() : Kinds[KindPick]);
 		Guest->SetVip(BigNight == ERDBigNight::Vip && Guests.Num() == 0);
-		Guest->Book(Free[RoomPick], Night == 1 && Guests.Num() < 5 ? ERDWant::None : Wishes[WishPick]);
+		ERDWant Wish = Wishes[WishPick];
+		if (ARDGhost::IsChore(Wish) && !ARDFixture::ChoreOf(Free[RoomPick]))
+		{
+			// The gym has no bed to make.
+			Wish = AllWishes[FMath::RandRange(0, 2)];
+		}
+		// The first night always starts the same way: two walls, a switch and a bed.
+		static const ERDWant First[] = { ERDWant::RedWalls, ERDWant::BedMade, ERDWant::BlueWalls, ERDWant::Dark, ERDWant::Cold };
+		Guest->Book(Free[RoomPick], Night == 1 && Guests.Num() < 5 ? First[Guests.Num()] : Wish);
+		HearDealt(Guest->FirstWish());
 		Free.RemoveAt(RoomPick);
 		Wishes.Remove(Guest->FirstWish());
 		Kinds.Remove(Guest->GetKind());
@@ -706,9 +750,10 @@ void ARDHotel::SetPower(bool bOn, ARDPlayer* Who)
 		return;
 	}
 	bPower = bOn;
+	FailFrom = 0.0f;
 	PowerOutAt = GetWorld()->GetTimeSeconds();
 	OnRep_Power();
-	Noise(this, bOn ? ERDNoise::PowerUp : ERDNoise::PowerDown, FVector(-300, 0, 100));
+	Noise(this, bOn ? ERDNoise::PowerUp : ERDNoise::PowerDown, Desk());
 	Say(bOn ? TEXT("The power is back") : TEXT("The power is out! The fuse box is in the basement."));
 	if (!bOn)
 	{
@@ -731,7 +776,7 @@ void ARDHotel::BreakSomething()
 	TArray<ARDFixture*> Fine;
 	for (ARDFixture* Each : Breakable)
 	{
-		if (!Each->IsBroken() && !Each->IsLoose())
+		if (!Each->IsBroken() && !Each->IsLoose() && Each->Kind != ERDFixtureKind::Cooker)
 		{
 			Fine.Add(Each);
 		}
@@ -774,15 +819,7 @@ bool ARDHotel::IsWet(const FVector& Where) const
 
 void ARDHotel::OnRep_Power()
 {
-	// The hotel's own lamps are placed in the map; bedrooms look after themselves.
-	for (TActorIterator<APointLight> It(GetWorld()); It; ++It)
-	{
-		It->GetLightComponent()->SetVisibility(bPower);
-	}
-	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
-	{
-		It->GetLightComponent()->SetIntensity(bPower ? 0.55f : 0.06f);
-	}
+	ShowLights();
 }
 
 bool ARDHotel::Possess(ARDGhost* Ghost)
@@ -910,11 +947,16 @@ void ARDHotel::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	PlayMusic(DeltaSeconds);
+	if (Failing() > 0.0f || bLightsHidden)
+	{
+		ShowLights();
+	}
 	if (!HasAuthority() || Phase == ERDPhase::None)
 	{
 		return;
 	}
 	TickExtras();
+	TickMore();
 	if (GetWorld()->GetTimeSeconds() > NextShoo)
 	{
 		ShooStragglers();
@@ -933,13 +975,18 @@ void ARDHotel::Tick(float DeltaSeconds)
 			if (Left != LastBeep)
 			{
 				LastBeep = Left;
-				Noise(this, ERDNoise::Click, FVector(700, 0, 150));
+				Noise(this, ERDNoise::Click, Desk());
 			}
 			if (Countdown() <= 0.0f)
 			{
 				StartPhase(ERDPhase::Prep);
 			}
 		}
+		return;
+	}
+	if (IsWalk())
+	{
+		PhaseEnds = GetServerWorldTimeSeconds() + 100.0f;
 		return;
 	}
 	if (Phase == ERDPhase::Night && !bMidnightDone && TimeLeft() < NightTime * 0.5f)

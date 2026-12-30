@@ -7,7 +7,7 @@
 UENUM()
 enum class ERDPad : uint8 { Keyboard, Xbox, PlayStation };
 
-enum class ERDButton : uint8 { Move, Jump, Grab, Throw, Use, Scream, Smoke, Menu, Ready, Talk, Radio };
+enum class ERDButton : uint8 { Move, Jump, Grab, Throw, Use, Scream, Smoke, Menu, Ready, Talk, Radio, Torch };
 
 enum class ERDSetting : uint8 { Resume, Invite, Leave, Pad, MouseSpeed, StickSpeed, InvertLook, Quality, Sound, Music, Mic, MicDevice, ShoutLevel, Voice, FrameLimit, ShowFps, Fullscreen, Quit, Count };
 
